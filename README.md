@@ -1,0 +1,45 @@
+# Kerf
+
+A machine-shop game where every part is really cut. Clients send a blank and a weight limit; you
+drill and mill it on the bench; Sculta (a Rust CAD engine compiled to WebAssembly) cuts the
+solid and measures its weight and thinnest wall; your line carves every copy live, packs it and
+ships it. Lighter parts earn a bonus per gram, more cutting costs machine time.
+
+Nothing in the game is a drawn or modelled asset: Sculta builds every machine, belt, truck and
+part in the browser when the page loads (23 models in under 100 ms of engine time).
+
+## Run it
+
+```sh
+npm install
+npm run dev          # http://localhost:4380/
+npm run test:unit    # rules and geometry, with the real Sculta engine in Node
+npm run test:e2e     # browser specs on the production build, laptop and phone sizes
+E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/look   # screenshots for judging the look
+npm run build        # static site in dist/
+```
+
+## How to play
+
+1. Open an order card. The bench shows the client's blank and their bolt holes (dashed rings).
+2. Pick a tool and click the part: drills cut holes; with a mill, drag to cut pockets and slots.
+   Mirror buttons cut both sides at once. Right-drag or two fingers turn the view. With the
+   keyboard: Tab to the part, arrow keys aim (Shift for 5 mm), Enter cuts, Delete erases.
+3. Get under the weight limit without any wall thinner than the minimum. The gauges show
+   Sculta's measurement, the time per part (the slowest machine sets the pace) and the profit.
+4. Make it on a line. Deliver on time for reputation; levels unlock the mill, bigger drills,
+   more lines, harder metals and the foreman.
+
+## Where things are
+
+- `src/game/`: the rules as plain TypeScript (shapes, parts, orders, shop, line simulation).
+- `src/sculta/`: the Web Worker that runs Sculta, and its client.
+- `src/models/`: Sculta scripts for every machine and the yard.
+- `src/render/`: three.js scene, the factory and line views, the bench view.
+- `src/ui/`: the interface over the floor and the bench panel.
+- `e2e/game/plan.md`: the test plan; `e2e/look/`: screenshot runs for judging the look.
+
+## Licence
+
+Sculta (`sculta-3d`) is GPL-3.0. Serving its WebAssembly from a public site may put licence
+obligations on this game's code. Get advice before deploying.

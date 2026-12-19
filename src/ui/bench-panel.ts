@@ -1,0 +1,794 @@
+// The design bench: the player cuts the client's blank, Sculta measures every change, and the
+// gauges say whether the part meets the order and what it earns.
+import * as THREE from 'three';
+import { BenchView } from '../render/bench-view.ts';
+import { parseGlb } from '../render/load-glb.ts';
+import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
+import { runSculta } from '../sculta/client.ts';
+import { blankScript, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, type Cut } from '../game/parts.ts';
+import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
+import { bounds, containsPoint, type Point } from '../game/shapes.ts';
+import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
+import { element, svg } from './dom.ts';
+import { drillIcon, icons } from './icons.ts';
+import { duration, grams, millimetres, money } from './format.ts';
+
+type Tool =
+  | { kind: 'drill'; diameter: number }
+  | { kind: 'pocket' }
+  | { kind: 'slot' }
+  | { kind: 'triangle'; flipped: boolean }
+  | { kind: 'erase' };
+
+interface ToolButton {
+  tool: Tool;
+  label: string;
+  key: string;
+  icon: string;
+  locked: (state: GameState) => string | null;
+}
+
+const needsAMill = (state: GameState) => (anyMill(state) ? null : 'Needs a mill on a line');
+const toolButtons: ToolButton[] = [
+  { tool: { kind: 'drill', diameter: 6 }, label: 'Drill 6 mm', key: '1', icon: drillIcon(6), locked: () => null },
+  { tool: { kind: 'drill', diameter: 10 }, label: 'Drill 10 mm', key: '2', icon: drillIcon(10), locked: () => null },
+  { tool: { kind: 'drill', diameter: 16 }, label: 'Drill 16 mm', key: '3', icon: drillIcon(16), locked: (s) => (owns(s, 'drill-16') ? null : 'Buy the 16 mm drill in the shop') },
+  { tool: { kind: 'drill', diameter: 24 }, label: 'Hole saw 24 mm', key: '4', icon: drillIcon(24), locked: (s) => (owns(s, 'drill-24') ? null : 'Buy the hole saw in the shop') },
+  { tool: { kind: 'pocket' }, label: 'Pocket', key: 'p', icon: icons.pocket, locked: needsAMill },
+  { tool: { kind: 'slot' }, label: 'Slot', key: 's', icon: icons.slot, locked: (s) => needsAMill(s) ?? (owns(s, 'slot') ? null : 'Buy the slot cutter in the shop') },
+  { tool: { kind: 'triangle', flipped: false }, label: 'Isogrid up', key: 't', icon: icons.triangleUp, locked: (s) => needsAMill(s) ?? (owns(s, 'triangle') ? null : 'Buy the isogrid cutter in the shop') },
+  { tool: { kind: 'triangle', flipped: true }, label: 'Isogrid down', key: 'y', icon: icons.triangleDown, locked: (s) => needsAMill(s) ?? (owns(s, 'triangle') ? null : 'Buy the isogrid cutter in the shop') },
+  { tool: { kind: 'erase' }, label: 'Erase', key: 'e', icon: icons.erase, locked: () => null },
+];
+
+const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
+const snap = (value: number, step = 1) => Math.round(value / step) * step;
+const cutKey = (cut: Cut) => JSON.stringify(cut, (_, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
+
+interface Measured {
+  weight: number;
+  wall: number | null;
+  pieces: number;
+  milliseconds: number;
+  geometry: THREE.BufferGeometry;
+  /** The cuts this measurement belongs to, so a stale result is never trusted. */
+  key: string;
+}
+
+export interface BenchHooks {
+  started(lineIndex: number): void;
+  closed(): void;
+  changed(): void;
+  openShop(): void;
+}
+
+export class BenchPanel {
+  readonly root: HTMLElement;
+  private view: BenchView;
+  private state: GameState;
+  private store: PartGeometryStore;
+  private hooks: BenchHooks;
+  private order: Order | null = null;
+  private cuts: Cut[] = [];
+  private history: Cut[][] = [];
+  private tool: Tool = { kind: 'drill', diameter: 10 };
+  private mirrorX = false;
+  private mirrorY = false;
+  private measured: Measured | null = null;
+  private evaluating = false;
+  private evaluateAgain = false;
+  private dragStart: Point | null = null;
+  private lastPointer: Point | null = null;
+  private chosenLine: number | null = null;
+  /** Fingers on the canvas: a second finger turns the view, so it cancels the cut. */
+  private touches = new Set<number>();
+  private gestureCancelled = false;
+  private pendingTap: Point | null = null;
+  /** Where the arrow keys aim, in part millimetres. */
+  private keyboardPoint: Point | null = null;
+  private elements: Record<string, HTMLElement> = {};
+  private toolElements = new Map<ToolButton, HTMLButtonElement>();
+
+  constructor(state: GameState, store: PartGeometryStore, hooks: BenchHooks) {
+    this.state = state;
+    this.store = store;
+    this.hooks = hooks;
+    const stageArea = element('div', { class: 'bench-stage' });
+    this.root = element('section', { class: 'bench', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bench-title', hidden: true });
+    this.view = new BenchView(stageArea);
+    this.buildInterface(stageArea);
+    this.view.onFrame = () => this.placeWallLabel();
+    this.listen();
+  }
+
+  setState(state: GameState): void {
+    this.state = state;
+  }
+
+  /** Page coordinates of a point on the part, in millimetres: lets the specs aim the tools. */
+  pagePointOf(x: number, y: number): { x: number; y: number } {
+    return this.view.pagePointOf({ x, y });
+  }
+
+  isOpen(): boolean {
+    return this.order !== null;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Interface
+
+  private buildInterface(stageArea: HTMLElement): void {
+    const ui = this.elements;
+    ui.hint = element('p', { class: 'bench-hint', 'aria-live': 'polite' });
+    ui.wallLabel = element('div', { class: 'wall-label', hidden: true });
+    ui.sculta = element('p', { class: 'sculta-time' });
+    const tools = element('div', { class: 'bench-tools', role: 'toolbar', 'aria-label': 'Tools' });
+    for (const button of toolButtons) {
+      const node = element('button', { type: 'button', class: 'tool', 'aria-label': button.label, 'aria-pressed': 'false', title: `${button.label} (${button.key.toUpperCase()})` });
+      node.append(svg(button.icon), element('span', { class: 'tool-name' }, button.label.replace('Drill ', '').replace('Hole saw ', '').replace('Isogrid ', '')));
+      node.addEventListener('click', () => this.chooseTool(button));
+      this.toolElements.set(button, node);
+      tools.append(node);
+    }
+    ui.mirrorX = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror left to right', 'aria-pressed': 'false', title: 'Mirror left to right (X)' });
+    ui.mirrorX.append(svg(icons.mirrorX), element('span', { class: 'tool-name' }, 'Mirror'));
+    ui.mirrorY = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror top to bottom', 'aria-pressed': 'false', title: 'Mirror top to bottom (V)' });
+    ui.mirrorY.append(svg(icons.mirrorY), element('span', { class: 'tool-name' }, 'Mirror'));
+    ui.undo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)' });
+    ui.undo.append(svg(icons.undo), element('span', { class: 'tool-name' }, 'Undo'));
+    ui.clear = element('button', { type: 'button', class: 'tool', 'aria-label': 'Clear all cuts', title: 'Clear all cuts' });
+    ui.clear.append(svg(icons.clear), element('span', { class: 'tool-name' }, 'Clear'));
+    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.undo, ui.clear);
+    stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta);
+
+    ui.title = element('h2', { id: 'bench-title', class: 'title-client' });
+    ui.monogram = element('span', { class: 'monogram', 'aria-hidden': 'true' });
+    ui.spec = element('dl', { class: 'title-block' });
+    ui.close = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the bench' });
+    ui.close.append(svg(icons.close));
+    const header = element('header', { class: 'bench-header' }, ui.monogram, element('div', {}, ui.title, ui.spec), ui.close);
+
+    ui.weightValue = element('output', { class: 'gauge-value', 'aria-label': 'Weight' });
+    ui.weightNote = element('p', { class: 'gauge-note' });
+    ui.weightBar = element('div', { class: 'weight-bar', 'aria-hidden': 'true' });
+    const weight = element('section', { class: 'gauge', 'aria-label': 'Weight gauge' }, element('h3', {}, 'Weight'), ui.weightValue, ui.weightBar, ui.weightNote);
+    ui.wallValue = element('output', { class: 'gauge-value', 'aria-label': 'Thinnest wall' });
+    ui.wallNote = element('p', { class: 'gauge-note' });
+    const wall = element('section', { class: 'gauge', 'aria-label': 'Wall gauge' }, element('h3', {}, 'Thinnest wall'), ui.wallValue, ui.wallNote);
+    ui.timeValue = element('output', { class: 'gauge-value', 'aria-label': 'Time per part' });
+    ui.timeChart = element('div', { class: 'time-chart', 'aria-hidden': 'true' });
+    ui.timeNote = element('p', { class: 'gauge-note' });
+    const time = element('section', { class: 'gauge', 'aria-label': 'Time gauge' }, element('h3', {}, 'Time per part'), ui.timeValue, ui.timeChart, ui.timeNote);
+    ui.earnValue = element('output', { class: 'gauge-value', 'aria-label': 'Profit for the order' });
+    ui.earnNote = element('p', { class: 'gauge-note' });
+    const earn = element('section', { class: 'gauge', 'aria-label': 'Money gauge' }, element('h3', {}, 'Profit'), ui.earnValue, ui.earnNote);
+    const gauges = element('div', { class: 'gauges' }, weight, wall, time, earn);
+
+    ui.lines = element('div', { class: 'line-picker', role: 'radiogroup', 'aria-label': 'Line' });
+    ui.make = element('button', { type: 'button', class: 'primary make' });
+    ui.reason = element('p', { class: 'make-reason', 'aria-live': 'polite' });
+    ui.drawing = element('button', { type: 'button', class: 'quiet-button' });
+    ui.drawing.append(svg(icons.drawing), document.createTextNode('Client drawing'));
+    const actions = element('div', { class: 'bench-actions' }, ui.lines, ui.make, ui.reason, ui.drawing);
+    const side = element('aside', { class: 'bench-side' }, header, gauges, actions);
+
+    ui.drawingDialog = element('dialog', { class: 'drawing-dialog', 'aria-label': 'Client drawing' });
+    this.root.append(stageArea, side, ui.drawingDialog);
+  }
+
+  private listen(): void {
+    const ui = this.elements;
+    const canvas = this.view.canvas;
+    canvas.addEventListener('pointermove', (event) => this.pointerMove(event));
+    canvas.addEventListener('pointerdown', (event) => this.pointerDown(event));
+    canvas.addEventListener('pointerup', (event) => this.pointerUp(event));
+    canvas.addEventListener('pointerleave', () => {
+      this.lastPointer = null;
+      if (!this.dragStart) this.view.clearGhost();
+    });
+    canvas.addEventListener('pointercancel', (event) => this.touches.delete(event.pointerId));
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', 'The part: arrow keys aim, Enter cuts, Delete erases');
+    canvas.addEventListener('focus', () => {
+      this.keyboardPoint ??= this.order ? this.blankCentre() : null;
+      if (this.keyboardPoint) this.showGhostAt(this.keyboardPoint);
+    });
+    canvas.addEventListener('keydown', (event) => this.aimWithKeys(event));
+    ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
+    ui.mirrorY!.addEventListener('click', () => this.toggleMirror('y'));
+    ui.undo!.addEventListener('click', () => this.undo());
+    ui.clear!.addEventListener('click', () => this.setCuts([]));
+    ui.close!.addEventListener('click', () => this.close());
+    ui.make!.addEventListener('click', () => this.make());
+    ui.drawing!.addEventListener('click', () => void this.showDrawing());
+    window.addEventListener('keydown', (event) => this.keyDown(event));
+  }
+
+  private keyDown(event: KeyboardEvent): void {
+    if (!this.isOpen()) return;
+    if ((this.elements.drawingDialog as HTMLDialogElement).open) return;
+    if (event.key === 'Escape') {
+      this.close();
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      this.undo();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target instanceof HTMLInputElement) return;
+    const key = event.key.toLowerCase();
+    if (key === 'x') this.toggleMirror('x');
+    else if (key === 'v') this.toggleMirror('y');
+    const button = toolButtons.find((b) => b.key === key);
+    if (button) this.chooseTool(button);
+  }
+
+  open(order: Order): void {
+    this.order = order;
+    this.history = [];
+    this.measured = null;
+    this.chosenLine = null;
+    this.cuts = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
+    this.root.hidden = false;
+    document.body.classList.add('bench-open');
+    const client = clients[order.clientIndex]!;
+    const ui = this.elements;
+    ui.title!.textContent = `${client.name}`;
+    ui.monogram!.textContent = client.name.split(' ').map((word) => word[0]).filter((c) => /[A-Z]/.test(c!)).slice(0, 2).join('');
+    ui.monogram!.style.background = client.colour;
+    ui.spec!.replaceChildren(
+      ...this.specCells([
+        ['Part', order.shape[0]!.toUpperCase() + order.shape.slice(1)],
+        ['Qty', String(order.quantity)],
+        ['Metal', materials[order.blank.material].label],
+        ['Thick', millimetres(order.blank.thickness)],
+        ['Limit', grams(order.weightLimit)],
+        ['Wall', `≥ ${millimetres(order.minimumWall)}`],
+        ['Pay', money(order.payPerPart)],
+        ['Due', duration(order.allowedSeconds)],
+      ]),
+    );
+    this.view.showBlank(order.blank, order.minimumWall);
+    this.view.start();
+    // Every order starts with the 10 mm drill, the tool every shop has.
+    this.tool = toolButtons[1]!.tool;
+    this.refreshTools();
+    this.evaluate();
+    this.refresh();
+  }
+
+  close(): void {
+    if (!this.order) return;
+    this.order = null;
+    this.root.hidden = true;
+    document.body.classList.remove('bench-open');
+    this.view.stop();
+    this.view.clearGhost();
+    this.hooks.closed();
+  }
+
+  private specCells(cells: Array<[string, string]>): HTMLElement[] {
+    return cells.map(([label, value]) => element('div', { class: 'cell' }, element('dt', {}, label), element('dd', {}, value)));
+  }
+
+  private chooseTool(button: ToolButton): void {
+    const reason = button.locked(this.state);
+    if (reason) {
+      this.elements.hint!.textContent = reason;
+      return;
+    }
+    this.tool = button.tool;
+    this.refreshTools();
+    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+  }
+
+  private toggleMirror(axis: 'x' | 'y'): void {
+    if (axis === 'x') this.mirrorX = !this.mirrorX;
+    else this.mirrorY = !this.mirrorY;
+    this.refreshTools();
+    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+  }
+
+  private refreshTools(): void {
+    for (const [button, node] of this.toolElements) {
+      const reason = button.locked(this.state);
+      // Locked tools still take a click, which answers with what unlocks them.
+      node.classList.toggle('locked', Boolean(reason));
+      node.setAttribute('aria-pressed', String(sameTool(button.tool, this.tool)));
+      node.title = reason ? `${button.label}: ${reason}` : `${button.label} (${button.key.toUpperCase()})`;
+    }
+    this.elements.mirrorX!.setAttribute('aria-pressed', String(this.mirrorX));
+    this.elements.mirrorY!.setAttribute('aria-pressed', String(this.mirrorY));
+    (this.elements.undo as HTMLButtonElement).disabled = this.history.length === 0;
+    (this.elements.clear as HTMLButtonElement).disabled = this.cuts.length === 0;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Cutting
+
+  private snapped(point: Point): Point {
+    return { x: snap(point.x), y: snap(point.y) };
+  }
+
+  /** The cut the current tool makes for a click at `at`, or a drag from `from` to `at`. */
+  private cutFor(at: Point, from: Point | null): Cut | null {
+    const tool = this.tool;
+    switch (tool.kind) {
+      case 'drill':
+        return { kind: 'hole', x: at.x, y: at.y, diameter: tool.diameter };
+      case 'triangle':
+        return { kind: 'triangle', x: at.x, y: at.y, side: 20, flipped: tool.flipped };
+      case 'pocket': {
+        if (!from || Math.hypot(at.x - from.x, at.y - from.y) < 3) return { kind: 'pocket', x: at.x, y: at.y, width: 14, height: 10 };
+        const width = Math.max(8, snap(Math.abs(at.x - from.x), 2));
+        const height = Math.max(8, snap(Math.abs(at.y - from.y), 2));
+        return { kind: 'pocket', x: (at.x + from.x) / 2, y: (at.y + from.y) / 2, width, height };
+      }
+      case 'slot': {
+        if (!from || Math.hypot(at.x - from.x, at.y - from.y) < 3) return { kind: 'slot', x1: at.x - 8, y1: at.y, x2: at.x + 8, y2: at.y, width: 8 };
+        return { kind: 'slot', x1: from.x, y1: from.y, x2: at.x, y2: at.y, width: 8 };
+      }
+      case 'erase':
+        return null;
+    }
+  }
+
+  /** The cut plus its mirror images, about the centre of the blank's bounding box. */
+  private withMirrors(cut: Cut): Cut[] {
+    const box = bounds(this.order!.blank.outline);
+    const cx = (box.minX + box.maxX) / 2;
+    const cy = (box.minY + box.maxY) / 2;
+    const flipX = (c: Cut): Cut => {
+      if (c.kind === 'slot') return { ...c, x1: 2 * cx - c.x1, x2: 2 * cx - c.x2 };
+      return { ...c, x: 2 * cx - c.x };
+    };
+    const flipY = (c: Cut): Cut => {
+      if (c.kind === 'slot') return { ...c, y1: 2 * cy - c.y1, y2: 2 * cy - c.y2 };
+      if (c.kind === 'triangle') return { ...c, y: 2 * cy - c.y, flipped: !c.flipped };
+      return { ...c, y: 2 * cy - c.y };
+    };
+    const all = [cut];
+    if (this.mirrorX) all.push(flipX(cut));
+    if (this.mirrorY) all.push(...all.map(flipY));
+    const seen = new Set<string>();
+    return all.filter((c) => {
+      const key = cutKey(c);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  /** Which of these cuts the bench allows: on the part, clear of every bolt hole's ring. */
+  private allowed(cuts: Cut[]): boolean[] {
+    const order = this.order!;
+    const problems = problemsWith(order.blank, cuts, order.minimumWall);
+    return cuts.map((_, index) => !problems.some((p) => p.cutIndex === index));
+  }
+
+  private cutUnder(point: Point): number {
+    for (let i = this.cuts.length - 1; i >= 0; i--) if (containsPoint(cutOutline(this.cuts[i]!), point)) return i;
+    return -1;
+  }
+
+  private showGhostAt(point: Point): void {
+    if (!this.order) return;
+    if (this.tool.kind === 'erase') {
+      const index = this.cutUnder(point);
+      this.view.showGhost(index >= 0 ? [cutOutline(this.cuts[index]!)] : [], false);
+      return;
+    }
+    const cut = this.cutFor(point, this.dragStart);
+    if (!cut) return;
+    const copies = this.withMirrors(cut);
+    const allowed = this.allowed(copies);
+    this.view.showGhost(copies.map(cutOutline), allowed[0]!);
+  }
+
+  private pointerMove(event: PointerEvent): void {
+    if (!this.order) return;
+    const pointer = this.view.pointerAt(event);
+    this.lastPointer = this.snapped(pointer.point);
+    this.showGhostAt(this.lastPointer);
+  }
+
+  private pointerDown(event: PointerEvent): void {
+    if (!this.order || event.button !== 0) return;
+    const point = this.snapped(this.view.pointerAt(event).point);
+    if (event.pointerType === 'touch') {
+      this.touches.add(event.pointerId);
+      if (this.touches.size > 1) {
+        this.gestureCancelled = true;
+        this.dragStart = null;
+        this.pendingTap = null;
+        this.view.clearGhost();
+        return;
+      }
+      this.gestureCancelled = false;
+    }
+    if (this.tool.kind === 'pocket' || this.tool.kind === 'slot') {
+      this.dragStart = point;
+      this.view.canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+    // A finger cuts when it lifts, so a second finger arriving can still turn it into a turn.
+    if (event.pointerType === 'touch') {
+      this.pendingTap = point;
+      return;
+    }
+    this.tapAt(point);
+  }
+
+  private tapAt(point: Point): void {
+    if (this.tool.kind === 'erase') {
+      const index = this.cutUnder(point);
+      if (index >= 0) this.setCuts(this.cuts.filter((_, i) => i !== index));
+      return;
+    }
+    this.place(this.cutFor(point, null));
+  }
+
+  private pointerUp(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.touches.delete(event.pointerId);
+      if (this.gestureCancelled) {
+        if (this.touches.size === 0) this.gestureCancelled = false;
+        return;
+      }
+    }
+    if (!this.order) return;
+    const point = this.snapped(this.view.pointerAt(event).point);
+    if (this.pendingTap) {
+      const moved = Math.hypot(point.x - this.pendingTap.x, point.y - this.pendingTap.y);
+      const tap = this.pendingTap;
+      this.pendingTap = null;
+      if (moved < 3) this.tapAt(tap);
+      return;
+    }
+    if (!this.dragStart) return;
+    const cut = this.cutFor(point, this.dragStart);
+    this.dragStart = null;
+    this.place(cut);
+    this.showGhostAt(point);
+  }
+
+  private blankCentre(): Point {
+    const box = bounds(this.order!.blank.outline);
+    return { x: Math.round((box.minX + box.maxX) / 2), y: Math.round((box.minY + box.maxY) / 2) };
+  }
+
+  /** Arrow keys move the aim a millimetre (five with Shift); Enter cuts; Delete erases. */
+  private aimWithKeys(event: KeyboardEvent): void {
+    if (!this.order) return;
+    const step = event.shiftKey ? 5 : 1;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    const point = this.keyboardPoint ?? this.blankCentre();
+    if (moves[event.key]) {
+      event.preventDefault();
+      const [dx, dy] = moves[event.key]!;
+      this.keyboardPoint = { x: point.x + dx, y: point.y + dy };
+      this.showGhostAt(this.keyboardPoint);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.tapAt(point);
+      this.showGhostAt(point);
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      const index = this.cutUnder(point);
+      if (index >= 0) this.setCuts(this.cuts.filter((_, i) => i !== index));
+    }
+  }
+
+  private place(cut: Cut | null): void {
+    if (!cut) return;
+    const copies = this.withMirrors(cut);
+    const allowed = this.allowed(copies);
+    if (!allowed[0]) {
+      const reason = problemsWith(this.order!.blank, [cut], this.order!.minimumWall)[0]?.reason;
+      this.elements.hint!.textContent = reason === 'bolt-hole' ? 'Keep clear of the dashed rings: the client’s bolts need them' : 'That misses the part';
+      this.root.classList.remove('refused');
+      void this.root.offsetWidth;
+      this.root.classList.add('refused');
+      setTimeout(() => this.root.classList.remove('refused'), 1600);
+      return;
+    }
+    // A cut on top of an identical one adds machine time and takes off no weight.
+    const existing = new Set(this.cuts.map(cutKey));
+    const fresh = copies.filter((copy, i) => allowed[i] && !existing.has(cutKey(copy)));
+    if (fresh.length === 0) return;
+    this.setCuts([...this.cuts, ...fresh]);
+  }
+
+  private setCuts(cuts: Cut[]): void {
+    this.history.push(this.cuts);
+    if (this.history.length > 60) this.history.shift();
+    this.cuts = cuts;
+    this.saveDraft();
+    this.evaluate();
+    this.refresh();
+  }
+
+  private undo(): void {
+    const previous = this.history.pop();
+    if (!previous) return;
+    this.cuts = previous;
+    this.saveDraft();
+    this.evaluate();
+    this.refresh();
+  }
+
+  private saveDraft(): void {
+    if (!this.order) return;
+    this.state.drafts[this.order.id] = this.cuts;
+    this.hooks.changed();
+  }
+
+  /** Sends the latest cuts to Sculta; if more edits arrive meanwhile, runs once more after. */
+  private evaluate(): void {
+    if (!this.order) return;
+    if (this.evaluating) {
+      this.evaluateAgain = true;
+      return;
+    }
+    this.evaluating = true;
+    const order = this.order;
+    const cuts = this.cuts;
+    const key = this.currentKey();
+    void runSculta([{ script: finishedPartScript(order.blank, cuts), glb: 'part', measure: 'part' }], 'interactive')
+      .then(async ([result]) => {
+        if (this.order !== order) return;
+        if (!result?.ok || !result.glb || !result.measurement) {
+          this.takeBackRejectedCut(key);
+          return;
+        }
+        const geometry = [...(await parseGlb(result.glb)).values()][0]!.geometry;
+        if (this.order !== order) return;
+        this.view.setShape(geometry);
+        this.measured = {
+          weight: result.measurement.volume * materials[order.blank.material].density,
+          wall: result.measurement.thinnestWall,
+          pieces: result.measurement.pieces,
+          milliseconds: result.milliseconds,
+          geometry,
+          key,
+        };
+        this.refresh();
+      })
+      .catch((error) => {
+        console.error(error);
+        this.takeBackRejectedCut(key);
+      })
+      .finally(() => {
+        this.evaluating = false;
+        if (this.evaluateAgain) {
+          this.evaluateAgain = false;
+          this.evaluate();
+        }
+      });
+  }
+
+  /** Sculta refused the newest cuts: put the part back as it was and say so. */
+  private takeBackRejectedCut(key: string): void {
+    if (key !== this.currentKey()) return;
+    const previous = this.history.pop();
+    this.cuts = previous ?? [];
+    this.saveDraft();
+    this.evaluateAgain = true;
+    this.refresh();
+    this.elements.hint!.textContent = 'Sculta could not cut that there. Try a spot a millimetre away';
+  }
+
+  /** Identifies the order and cuts a measurement belongs to. */
+  private currentKey(): string {
+    return `${this.order!.id}:${JSON.stringify(this.cuts)}`;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Gauges and the make button
+
+  private linesFor(): Array<{ line: Line; available: boolean; reason: string | null }> {
+    return this.state.lines.map((line) => {
+      if (line.job) return { line, available: false, reason: 'busy' };
+      if (needsMill(this.cuts) && !line.hasMill) return { line, available: false, reason: 'no mill' };
+      return { line, available: canRun(line, this.cuts), reason: null };
+    });
+  }
+
+  private refresh(): void {
+    const order = this.order;
+    if (!order) return;
+    this.refreshTools();
+    const ui = this.elements;
+    const measured = this.measured && this.measured.key === this.currentKey() ? this.measured : null;
+    const fresh = Boolean(measured);
+    const shown = measured ?? this.measured;
+    this.root.classList.toggle('measuring', !fresh);
+
+    // Weight
+    const weight = shown?.weight ?? null;
+    const heaviest = Math.max(order.weightLimit * 1.18, weight ?? 0);
+    const limitAt = (order.weightLimit / heaviest) * 100;
+    const weightAt = weight === null ? 100 : Math.min(100, (weight / heaviest) * 100);
+    ui.weightValue!.textContent = weight === null ? '…' : grams(weight, true);
+    ui.weightBar!.replaceChildren(
+      element('span', { class: 'weight-fill', style: `width:${weightAt}%` }),
+      element('span', { class: 'weight-limit', style: `left:${limitAt}%` }),
+      element('span', { class: 'weight-limit-label', style: `left:${limitAt}%` }, `limit ${grams(order.weightLimit)}`),
+    );
+    const over = weight !== null && weight > order.weightLimit;
+    ui.weightBar!.classList.toggle('over', over);
+    ui.weightNote!.textContent =
+      weight === null ? 'Measuring…' : over ? `${grams(weight - order.weightLimit)} over: cut more` : `${grams(order.weightLimit - weight)} under: +${money((order.weightLimit - weight) * order.bonusPerGram, true)} a part`;
+
+    // Wall
+    const wall = shown?.wall ?? null;
+    const thin = wall !== null && wall < order.minimumWall - 0.05;
+    const pieces = shown?.pieces ?? 1;
+    ui.wallValue!.textContent = wall === null ? '…' : millimetres(wall, true);
+    ui.wallValue!.classList.toggle('bad', thin);
+    ui.wallNote!.textContent = pieces > 1 ? 'The part falls apart' : thin ? `Under ${millimetres(order.minimumWall)}: too thin` : `Minimum ${millimetres(order.minimumWall)}`;
+    const gap = thinnestGap(order.blank, this.cuts);
+    const marked = wall !== null && gap !== null && gap.distance < order.minimumWall + 0.6;
+    // The label shows Sculta's measurement, the number that counts, so it matches the gauge.
+    if (marked) this.view.showThinWall(gap, millimetres(wall, true));
+    else this.view.showThinWall(null, '');
+    ui.wallLabel!.classList.toggle('bad', thin);
+
+    // Line choice
+    const options = this.linesFor();
+    if (this.chosenLine === null || !options.find((o) => o.line.index === this.chosenLine)?.available) {
+      this.chosenLine = options.find((o) => o.available)?.line.index ?? null;
+    }
+    ui.lines!.replaceChildren(
+      ...options.map((option) => {
+        const button = element(
+          'button',
+          {
+            type: 'button',
+            role: 'radio',
+            class: 'line-choice',
+            'aria-checked': String(option.line.index === this.chosenLine),
+            disabled: !option.available,
+          },
+          `Line ${option.line.index + 1}`,
+          option.reason ? element('small', {}, option.reason) : null,
+        );
+        button.addEventListener('click', () => {
+          this.chosenLine = option.line.index;
+          this.refresh();
+        });
+        return button;
+      }),
+    );
+
+    // Time
+    const line = this.state.lines.find((l) => l.index === (this.chosenLine ?? 0)) ?? this.state.lines[0]!;
+    const times = tieredTimes(line, stationTimes(order.blank, this.cuts));
+    const perPart = secondsPerPart(times, currentBeltSpeed(this.state));
+    const ready = perPart * order.quantity + 12;
+    ui.timeValue!.textContent = `${perPart.toFixed(1)} s`;
+    const entries: Array<[string, number]> = [
+      ['Saw', times.feeder],
+      ['Drill', times.drill],
+      ['Mill', times.mill],
+      ['Check', times.inspection],
+      ['Pack', times.packer],
+    ];
+    const slowest = Math.max(...entries.map(([, s]) => s));
+    ui.timeChart!.replaceChildren(
+      ...entries.map(([label, seconds]) =>
+        element(
+          'div',
+          { class: `time-bar${seconds === slowest ? ' slowest' : ''}` },
+          element('span', { class: 'time-fill', style: `height:${Math.max(4, (seconds / Math.max(slowest, 0.1)) * 100)}%` }),
+          element('span', { class: 'time-label' }, label),
+        ),
+      ),
+    );
+    const late = ready > order.allowedSeconds;
+    ui.timeNote!.textContent = `All ${order.quantity} ready in ${duration(ready)}${late ? `, after the ${duration(order.allowedSeconds)} due: paid 60%` : `, due in ${duration(order.allowedSeconds)}`}`;
+    ui.timeNote!.classList.toggle('bad', late);
+
+    // Money
+    const stock = stockCostFor(order);
+    if (weight !== null && !over) {
+      const perPartEarned = earningsPerPart(order, weight) + scrapValuePerPart(order.blank, weight);
+      const total = perPartEarned * order.quantity * (late ? 0.6 : 1) - stock;
+      ui.earnValue!.textContent = money(total);
+      ui.earnNote!.textContent = `${money(perPartEarned, true)} a part, less ${money(stock)} of stock. ${money((total / ready) * 60)} a minute`;
+    } else {
+      ui.earnValue!.textContent = 'Not yet';
+      ui.earnNote!.textContent = `Stock costs ${money(stockCostPerPart(order.blank), true)} a part`;
+    }
+
+    // Make
+    const reasons: string[] = [];
+    if (!fresh) reasons.push('Measuring…');
+    else if (pieces > 1) reasons.push('A cut splits the part in two');
+    else if (thin) reasons.push('A wall is thinner than the minimum');
+    else if (over) reasons.push('Over the weight limit');
+    if (this.chosenLine === null) {
+      if (needsMill(this.cuts) && !this.state.lines.some((l) => l.hasMill)) reasons.push('Pockets need a mill on a line: buy one in the shop');
+      else if (needsMill(this.cuts) && this.state.lines.every((l) => !l.hasMill || l.job)) reasons.push('Every line with a mill is busy');
+      else reasons.push('Every line is busy: your cuts are saved');
+    }
+    if (this.state.cash < stock) reasons.push(`Stock costs ${money(stock)}; you have ${money(this.state.cash)}`);
+    (ui.make as HTMLButtonElement).disabled = reasons.length > 0;
+    ui.make!.textContent = this.chosenLine === null ? `Make ${order.quantity}` : `Make ${order.quantity} on Line ${this.chosenLine + 1}`;
+    ui.reason!.textContent = reasons.join('. ');
+    ui.reason!.classList.toggle('shop-link', reasons.some((r) => r.includes('shop')));
+
+    // Hint and engine time
+    ui.hint!.textContent = this.hintText(weight, over, thin, marked, pieces > 1);
+    ui.sculta!.textContent = measured ? `Cut and measured by Sculta in ${measured.milliseconds.toFixed(1)} ms` : 'Sculta is cutting…';
+  }
+
+  private hintText(weight: number | null, over: boolean, thin: boolean, marked: boolean, split: boolean): string {
+    const order = this.order!;
+    if (this.tool.kind === 'erase') return 'Tap a cut to remove it';
+    if (this.cuts.length === 0) {
+      if (this.tool.kind === 'pocket') return 'Drag on the part to mill a pocket';
+      if (this.tool.kind === 'slot') return 'Drag on the part to cut a slot';
+      return `Tap the part to drill. Get it under ${grams(order.weightLimit)}`;
+    }
+    if (split) return 'A cut splits the part: undo it or erase it';
+    // The marker finds gaps between separate cuts; a sliver where cuts overlap has none.
+    if (thin) return marked ? 'The red line marks a wall that is too thin' : 'Overlapping cuts leave a thin sliver: move or erase one';
+    if (over && weight !== null) return `${grams(weight - order.weightLimit)} still to lose`;
+    return 'Every gram under the limit earns a bonus. More cuts take longer';
+  }
+
+  private placeWallLabel(): void {
+    const label = this.view.markerLabel;
+    const node = this.elements.wallLabel!;
+    if (!label) {
+      node.hidden = true;
+      return;
+    }
+    node.hidden = false;
+    node.textContent = label.text;
+    node.style.transform = `translate(${label.x}px, ${label.y}px)`;
+  }
+
+  private make(): void {
+    const order = this.order;
+    const measured = this.measured;
+    if (!order || !measured || this.chosenLine === null) return;
+    const result = startJob(this.state, order.id, this.chosenLine, this.cuts, measured.weight);
+    if (!result.ok) {
+      this.elements.reason!.textContent = `Could not start: ${result.reason}`;
+      return;
+    }
+    this.store.rememberFinished(jobKey(order.id, this.cuts), measured.geometry);
+    const line = this.chosenLine;
+    this.close();
+    this.hooks.started(line);
+  }
+
+  private async showDrawing(): Promise<void> {
+    const order = this.order;
+    if (!order) return;
+    const dialog = this.elements.drawingDialog as HTMLDialogElement;
+    const caption = element('p', { class: 'drawing-caption' }, 'Drawing the blank…');
+    const closeButton = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the drawing' });
+    closeButton.append(svg(icons.close));
+    closeButton.addEventListener('click', () => dialog.close());
+    dialog.replaceChildren(element('header', {}, element('h3', {}, `${clients[order.clientIndex]!.name}: ${order.shape}`), closeButton), caption);
+    dialog.showModal();
+    // Declaring millimetres makes Sculta label the dimensions in mm rather than metres.
+    const [result] = await runSculta([{ script: `units("mm")\nblank = ${blankScript(order.blank)}`, blueprint: true }], 'interactive');
+    if (!result?.ok || !result.blueprint) {
+      caption.textContent = 'Sculta could not draw this blank.';
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([result.blueprint], { type: 'image/svg+xml' }));
+    const image = element('img', { src: url, alt: `Dimensioned drawing of the ${order.shape} blank, four views` });
+    image.addEventListener('load', () => URL.revokeObjectURL(url));
+    caption.textContent = `Dimensioned in four views by Sculta in ${result.milliseconds.toFixed(1)} ms`;
+    dialog.insertBefore(image, caption);
+  }
+}

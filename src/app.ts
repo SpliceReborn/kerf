@@ -1,0 +1,153 @@
+// Starts the game: Sculta builds the factory while the intro shows it happening, then the
+// floor, the bench and the save loop take over.
+import * as THREE from 'three';
+import { createStage } from './render/stage.ts';
+import { buildLibrary } from './render/model-library.ts';
+import { FactoryView } from './render/factory-view.ts';
+import { scultaStatistics } from './sculta/client.ts';
+import { advance, newGame, saveVersion, type GameState } from './game/state.ts';
+import { BenchPanel } from './ui/bench-panel.ts';
+import { FloorInterface, type Speed } from './ui/floor-interface.ts';
+import { element } from './ui/dom.ts';
+
+const saveKey = 'kerf-save';
+
+function loadGame(): GameState {
+  try {
+    const saved = localStorage.getItem(saveKey);
+    if (!saved) return newGame();
+    const state = JSON.parse(saved) as GameState;
+    if (state.version !== saveVersion) return newGame();
+    state.drafts ??= {};
+    return state;
+  } catch {
+    return newGame();
+  }
+}
+
+function saveGame(state: GameState): void {
+  try {
+    localStorage.setItem(saveKey, JSON.stringify(state));
+  } catch {
+    // Private browsing or a full disk: the game keeps running, it just will not resume.
+  }
+}
+
+function intro(): { root: HTMLElement; progress(done: number, total: number): void; finish(text: string): void } {
+  const count = element('span', { class: 'intro-count' }, '0');
+  const bar = element('span', { class: 'intro-fill' });
+  const status = element('p', { class: 'intro-status' }, 'Sculta is building the factory', element('span', { class: 'intro-total' }, ' · ', count, ' models'));
+  const root = element(
+    'div',
+    { class: 'intro', role: 'status' },
+    element('h1', {}, 'KERF'),
+    element('p', { class: 'intro-line' }, 'A machine shop where every part is really cut.'),
+    element('span', { class: 'intro-track', 'aria-hidden': 'true' }, bar),
+    status,
+  );
+  return {
+    root,
+    progress(done, total) {
+      count.textContent = `${done} of ${total}`;
+      bar.style.width = `${(done / total) * 100}%`;
+    },
+    finish(text) {
+      status.textContent = text;
+      root.classList.add('done');
+      setTimeout(() => root.remove(), 1000);
+    },
+  };
+}
+
+export async function startApp(): Promise<void> {
+  const viewport = document.getElementById('viewport')!;
+  const overlay = document.getElementById('interface')!;
+  const opening = intro();
+  document.body.append(opening.root);
+  const stage = createStage(viewport);
+
+  const started = performance.now();
+  const library = await buildLibrary((_, done, total) => opening.progress(done, total));
+  const buildMilliseconds = scultaStatistics.milliseconds;
+  const factory = new FactoryView(stage, library);
+  let state = loadGame();
+  factory.frameOwned(state.lines.length, true);
+
+  let speed: Speed = 1;
+  let lastCameraTouch = 0;
+  stage.controls.addEventListener('start', () => (lastCameraTouch = performance.now()));
+  const floor = new FloorInterface(state, factory, {
+    openOrder: (order) => {
+      bench.open(order);
+      stage.hidden = true;
+    },
+    speedChanged: (value) => (speed = value),
+    bought: (purchase) => {
+      if (purchase.kind === 'upgrade' && purchase.id.startsWith('line-')) factory.frameOwned(state.lines.length);
+      saveGame(state);
+    },
+    restart: () => {
+      state = newGame();
+      floor.setState(state);
+      bench.setState(state);
+      factory.frameOwned(1);
+      saveGame(state);
+    },
+  });
+  const bench = new BenchPanel(state, factory.store, {
+    started: (lineIndex) => {
+      floor.toast(`Line ${lineIndex + 1} is cutting`, 'Watch the parts take shape', 'info');
+      // Swoop in on the drill so the first part is seen being cut, then back to the overview,
+      // unless the player has taken the camera meanwhile.
+      const view = factory.lines[lineIndex]!;
+      stage.frame(view.anchor(1, 36).add(new THREE.Vector3(40, 0, 0)), 115);
+      const swoopedAt = performance.now();
+      setTimeout(() => {
+        if (lastCameraTouch < swoopedAt) factory.frameOwned(state.lines.length);
+      }, 9000);
+      saveGame(state);
+    },
+    closed: () => {
+      stage.hidden = false;
+      floor.refresh();
+    },
+    changed: () => {},
+    openShop: () => floor.toggleShop(true),
+  });
+  overlay.append(floor.root, bench.root);
+
+  const statistics = library.statistics;
+  const seconds = ((performance.now() - started) / 1000).toFixed(1);
+  const creditText = `${statistics.models} models, ${statistics.parts} parts, ${Math.round(statistics.triangles).toLocaleString('en-GB')} triangles: built by Sculta in your browser in ${buildMilliseconds.toFixed(0)} ms of engine time`;
+  opening.finish(`Built in ${seconds} s. ${creditText}`);
+  floor.credit.textContent = creditText;
+  document.body.dataset.ready = 'true';
+
+  let sinceRefresh = 0;
+  let sinceSave = 0;
+  stage.onFrame.add((realSeconds) => {
+    const gameSeconds = realSeconds * speed;
+    if (gameSeconds > 0) advance(state, gameSeconds);
+    factory.sync(state, gameSeconds, realSeconds);
+    floor.placeLabels();
+    sinceRefresh += realSeconds;
+    sinceSave += realSeconds;
+    if (sinceRefresh > 0.15) {
+      sinceRefresh = 0;
+      floor.refresh();
+    }
+    if (sinceSave > 4) {
+      sinceSave = 0;
+      saveGame(state);
+    }
+  });
+  const saveNow = () => saveGame(state);
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
+  floor.refresh();
+  // For the specs: lets a test read the game without reaching into modules.
+  (window as unknown as { kerf: unknown }).kerf = {
+    state: () => state,
+    benchPoint: (x: number, y: number) => bench.pagePointOf(x, y),
+  };
+}

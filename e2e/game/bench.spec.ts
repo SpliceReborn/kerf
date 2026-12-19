@@ -1,0 +1,73 @@
+// Plan: e2e/game/plan.md, section 2
+import { test, expect } from '@playwright/test';
+import { clickPart, drillFourHoles, openFirstOrder, openNewShop } from './kerf.ts';
+
+test.beforeEach(async ({ page }) => {
+  await openNewShop(page);
+});
+
+test('Drilling under the weight limit lets the order start', { tag: ['@plan-2.1'] }, async ({ page }) => {
+  const make = page.getByRole('button', { name: 'Make 8 on Line 1' });
+  await test.step('Step 1: open the order', async () => {
+    await openFirstOrder(page);
+    await expect(page.getByText('3.1 g over: cut more')).toBeVisible();
+    await expect(make).toBeDisabled();
+    await expect(page.getByText('Over the weight limit')).toBeVisible();
+  });
+  await test.step('Step 2: drill four 10 mm holes', async () => {
+    await expect(page.getByRole('button', { name: 'Drill 10 mm' })).toHaveAttribute('aria-pressed', 'true');
+    await drillFourHoles(page);
+  });
+  await test.step('Step 3: read the gauges', async () => {
+    await expect(page.getByLabel('Weight', { exact: true })).toHaveText('66.1 g');
+    await expect(page.getByText('1.9 g under: +$1.72 a part')).toBeVisible();
+    await expect(page.getByLabel('Thinnest wall')).toHaveText('5.0 mm');
+    await expect(page.getByLabel('Profit for the order')).toHaveText('$183');
+  });
+  await expect(make).toBeEnabled();
+});
+
+test('A cut inside a bolt hole’s dashed ring is refused', { tag: ['@plan-2.2'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  await test.step('Step 1: drill inside the bottom-left ring', async () => {
+    await clickPart(page, -30, -16);
+  });
+  await expect(page.getByText('Keep clear of the dashed rings: the client’s bolts need them')).toBeVisible();
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('71.1 g');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
+test('Two holes too close together leave a wall that is too thin', { tag: ['@plan-2.3'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  await test.step('Step 1: drill two holes 12 mm apart', async () => {
+    await clickPart(page, -6, 0);
+    await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
+    await clickPart(page, 6, 0);
+  });
+  await expect(page.getByLabel('Thinnest wall')).toHaveText('2.2 mm');
+  await expect(page.getByText('Under 3 mm: too thin')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make 8 on Line 1' })).toBeDisabled();
+  await expect(page.getByText('A wall is thinner than the minimum')).toBeVisible();
+});
+
+test('Mirroring drills both sides at once, and Undo takes the pair back', { tag: ['@plan-2.4'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  await test.step('Step 1: mirror and drill once', async () => {
+    await page.getByRole('button', { name: 'Mirror left to right' }).click();
+    await clickPart(page, -17, 0);
+    await expect(page.getByLabel('Weight', { exact: true })).toHaveText('68.6 g');
+  });
+  await test.step('Step 2: undo', async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+  });
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('71.1 g');
+});
+
+test('Pockets wait for a mill', { tag: ['@plan-2.5'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  await test.step('Step 1: choose Pocket', async () => {
+    await page.getByRole('button', { name: 'Pocket', exact: true }).click();
+  });
+  await expect(page.getByText('Needs a mill on a line')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drill 10 mm' })).toHaveAttribute('aria-pressed', 'true');
+});

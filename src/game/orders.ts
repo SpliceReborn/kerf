@@ -1,0 +1,260 @@
+// Orders: a client wants a quantity of one part, made from their blank, under a weight limit,
+// with no wall thinner than a minimum. Every order is generated, so no two parts are the same.
+import { area, circle, roundedRectangle, slot, type Polygon } from './shapes.ts';
+import { materials, type Blank, type BoltHole, type Cut, type MaterialName } from './parts.ts';
+import { gridRemoval } from './auto-program.ts';
+
+export type ShapeName = 'plate' | 'flange' | 'link' | 'bracket' | 'gusset';
+
+export interface Client {
+  name: string;
+  /** Monogram colour on the order card. */
+  colour: string;
+}
+
+// Invented names: plain words, so none should read as a real company.
+export const clients: Client[] = [
+  { name: 'Halden Aero', colour: '#2c4c9c' },
+  { name: 'Moro Cycles', colour: '#b5462a' },
+  { name: 'Brightwater Pumps', colour: '#2a7f8f' },
+  { name: 'Kestrel Drones', colour: '#4a5a2c' },
+  { name: 'Ostra Marine', colour: '#1f5f7a' },
+  { name: 'Lumen Robotics', colour: '#7a4aa0' },
+  { name: 'Tamarind Rail', colour: '#9a5a1a' },
+  { name: 'Corvid Instruments', colour: '#33363d' },
+  { name: 'Selby Audio', colour: '#a0304a' },
+  { name: 'Nimbus Orbital', colour: '#3a6ab0' },
+  { name: 'Ferro & Daughters', colour: '#6a4a3a' },
+  { name: 'Pemberton Clocks', colour: '#8a6a2a' },
+  { name: 'Arcadia Lifts', colour: '#4a7a5a' },
+  { name: 'Juniper Medical', colour: '#2a8a6a' },
+  { name: 'Sora Optics', colour: '#5a5aa0' },
+  { name: 'Bramble Tractors', colour: '#6a7a2a' },
+  { name: 'Vantage Racing', colour: '#c0502a' },
+  { name: 'Petrel Yachts', colour: '#2a5a8a' },
+];
+
+export interface Order {
+  id: string;
+  clientIndex: number;
+  shape: ShapeName;
+  blank: Blank;
+  quantity: number;
+  payPerPart: number;
+  /** Heaviest a finished part may be, in grams. */
+  weightLimit: number;
+  /** Paid per part for every gram under the limit. */
+  bonusPerGram: number;
+  minimumWall: number;
+  /** Seconds from accepting the order to the promised delivery. */
+  allowedSeconds: number;
+  /** Game time when the order leaves the board if nobody takes it. */
+  expiresAt: number;
+  /** Set on a repeat order: the cuts that made this part last time, and the weight they gave. */
+  repeatCuts?: Cut[];
+  repeatWeight?: number;
+}
+
+/** Small seeded random generator, so a saved game regenerates the same orders. */
+export function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const snap = (value: number, step = 2) => Math.round(value / step) * step;
+
+function between(random: () => number, low: number, high: number, step = 2): number {
+  return snap(low + random() * (high - low), step);
+}
+
+function pick<T>(random: () => number, items: readonly T[]): T {
+  return items[Math.floor(random() * items.length)]!;
+}
+
+interface ShapeDraft {
+  outline: Polygon;
+  boltHoles: BoltHole[];
+}
+
+function plate(random: () => number): ShapeDraft {
+  const width = between(random, 70, 110);
+  const height = between(random, 44, 64);
+  const inset = 8;
+  const diameter = pick(random, [6, 6, 8]);
+  return {
+    outline: roundedRectangle({ x: 0, y: 0 }, width, height, pick(random, [4, 6, 8])),
+    boltHoles: [
+      { x: -width / 2 + inset, y: -height / 2 + inset, diameter },
+      { x: width / 2 - inset, y: -height / 2 + inset, diameter },
+      { x: width / 2 - inset, y: height / 2 - inset, diameter },
+      { x: -width / 2 + inset, y: height / 2 - inset, diameter },
+    ],
+  };
+}
+
+function flange(random: () => number): ShapeDraft {
+  const radius = between(random, 32, 46);
+  const count = pick(random, [4, 6, 6, 8]);
+  const boltRadius = radius - 8;
+  const boltHoles: BoltHole[] = [{ x: 0, y: 0, diameter: between(random, 14, 22) }];
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + Math.PI / count;
+    boltHoles.push({ x: round(boltRadius * Math.cos(angle)), y: round(boltRadius * Math.sin(angle)), diameter: 6 });
+  }
+  return { outline: circle({ x: 0, y: 0 }, radius, 64), boltHoles };
+}
+
+function link(random: () => number): ShapeDraft {
+  const length = between(random, 90, 130);
+  const width = between(random, 30, 40);
+  const half = length / 2 - width / 2;
+  const diameter = pick(random, [10, 12, 14]);
+  return {
+    outline: slot({ x: -half, y: 0 }, { x: half, y: 0 }, width),
+    boltHoles: [
+      { x: -half, y: 0, diameter },
+      { x: half, y: 0, diameter },
+    ],
+  };
+}
+
+function bracket(random: () => number): ShapeDraft {
+  const size = between(random, 80, 110);
+  const leg = between(random, 28, 36);
+  const half = size / 2;
+  // An L: the long leg along the bottom, the short leg up the left side.
+  const outline: Polygon = [
+    { x: -half, y: -half },
+    { x: half, y: -half },
+    { x: half, y: -half + leg },
+    { x: -half + leg, y: -half + leg },
+    { x: -half + leg, y: half },
+    { x: -half, y: half },
+  ];
+  const middle = -half + leg / 2;
+  return {
+    outline,
+    boltHoles: [
+      { x: half - 10, y: middle, diameter: 6 },
+      { x: middle + 22, y: middle, diameter: 6 },
+      { x: middle, y: half - 10, diameter: 6 },
+    ],
+  };
+}
+
+function gusset(random: () => number): ShapeDraft {
+  const size = between(random, 80, 110);
+  const half = size / 2;
+  const outline: Polygon = [
+    { x: -half, y: -half },
+    { x: half, y: -half },
+    { x: -half, y: half },
+  ];
+  return {
+    outline,
+    boltHoles: [
+      { x: -half + 10, y: -half + 10, diameter: 8 },
+      { x: half - 22, y: -half + 9, diameter: 6 },
+      { x: -half + 9, y: half - 22, diameter: 6 },
+    ],
+  };
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+const shapesByLevel: Array<{ shape: ShapeName; level: number; make: (random: () => number) => ShapeDraft }> = [
+  { shape: 'plate', level: 1, make: plate },
+  { shape: 'flange', level: 1, make: flange },
+  { shape: 'link', level: 2, make: link },
+  { shape: 'bracket', level: 3, make: bracket },
+  { shape: 'gusset', level: 3, make: gusset },
+];
+
+/** Weight of a blank with its bolt holes drilled, in grams. */
+export function blankWeight(blank: Blank): number {
+  // Sculta drills 32-sided holes, so measure the same polygon rather than a true circle.
+  const holes = blank.boltHoles.reduce((total, hole) => total + area(circle({ x: 0, y: 0 }, hole.diameter / 2)), 0);
+  return (area(blank.outline) - holes) * blank.thickness * materials[blank.material].density;
+}
+
+export interface OrderContext {
+  level: number;
+  materials: MaterialName[];
+  now: number;
+  /** Extra pay from perks, as a fraction (0.1 = ten per cent more). */
+  payBonus: number;
+}
+
+/** Share of the drilled blank's weight a part must lose, rising with the shop's level. */
+function weightCut(level: number, random: () => number): number {
+  const low = Math.min(0.08 + level * 0.03, 0.24);
+  const high = Math.min(0.14 + level * 0.04, 0.34);
+  return low + random() * (high - low);
+}
+
+export function generateOrder(seed: number, context: OrderContext): Order {
+  const random = seededRandom(seed);
+  const available = shapesByLevel.filter((entry) => entry.level <= context.level);
+  // Redraw blanks that leave too little room to cut (a crowded flange, say).
+  for (let attempt = 0; ; attempt++) {
+    const { shape, make } = pick(random, available);
+    const draft = make(random);
+    const material = pick(random, context.materials);
+    const minimumWall = pick(random, context.level < 3 ? [3, 3, 2.5] : [2, 2.5, 3]);
+    const thickness = Math.max(minimumWall + 1, between(random, 4, 10, 1));
+    const blank: Blank = { outline: draft.outline, thickness, material, boltHoles: draft.boltHoles };
+    const startWeight = blankWeight(blank);
+    const density = materials[material].density;
+    // Never ask for more than a plain grid of holes can take off, so every order can be met with
+    // drills alone; pockets and slots are a way to do better, never a requirement.
+    const reachable = Math.max(gridRemoval(blank, minimumWall, 10, density), gridRemoval(blank, minimumWall, 6, density)) / startWeight;
+    if (reachable < 0.06 && attempt < 8) continue;
+    const cut = Math.min(weightCut(context.level, random), reachable * (context.level >= 3 ? 0.95 : 0.85));
+    const weightLimit = Math.floor(startWeight * (1 - cut) * 10) / 10;
+    const quantity = snap(8 + random() * (6 + context.level * 6), 2);
+    const stock = startWeight * materials[material].pricePerGram;
+    const payPerPart = round((10 + stock * 1.9 + cut * 84 + startWeight * 0.05) * (1 + context.payBonus));
+    // A gram is worth more on light, costly material.
+    const bonusPerGram = round(Math.max(0.15, (payPerPart / startWeight) * 2.2));
+    const estimatedSecondsPerPart = 5 + (cut * 24) / materials[material].cutSpeed;
+    return {
+      id: `order-${seed.toString(36)}`,
+      clientIndex: Math.floor(random() * clients.length),
+      shape,
+      blank,
+      quantity,
+      payPerPart,
+      weightLimit,
+      bonusPerGram,
+      minimumWall,
+      allowedSeconds: Math.round((quantity * estimatedSecondsPerPart * 2 + 120) / 10) * 10,
+      expiresAt: context.now + 240 + random() * 120,
+    };
+  }
+}
+
+/** Money for one finished part of this weight: pay plus the bonus for each gram under the limit. */
+export function earningsPerPart(order: Order, weight: number): number {
+  if (weight > order.weightLimit) return 0;
+  return order.payPerPart + (order.weightLimit - weight) * order.bonusPerGram;
+}
+
+export function stockCostPerPart(blank: Blank): number {
+  const box = area(blank.outline) * blank.thickness * materials[blank.material].density;
+  return box * materials[blank.material].pricePerGram;
+}
+
+/** Chips sold back for one part, from the weight the cuts removed. */
+export function scrapValuePerPart(blank: Blank, weight: number): number {
+  const sawn = area(blank.outline) * blank.thickness * materials[blank.material].density;
+  return Math.max(0, sawn - weight) * materials[blank.material].pricePerGram / 3;
+}
+
+/** Late delivery pays this share. */
+export const latePayShare = 0.6;

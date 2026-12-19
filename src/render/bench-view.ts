@@ -1,0 +1,239 @@
+// The design bench: the client's blank at full size on a drafting sheet. The player points at
+// its top face; this view turns pointer positions into millimetres and draws the guides.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createStudioEnvironment } from './studio-environment.ts';
+import { edgesOfPart, palette, partEdgeMaterial, stockMaterials } from './materials.ts';
+import type { Blank, MaterialName } from '../game/parts.ts';
+import { bounds, circle, type Gap, type Point, type Polygon } from '../game/shapes.ts';
+
+const inkColour = new THREE.Color('#2c4c9c');
+const warningColour = new THREE.Color('#d6402b');
+
+function paperTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#efece5';
+  context.fillRect(0, 0, size, size);
+  // One texture repeat is 50 mm: fine lines every 5 mm, heavier every 10.
+  for (let i = 0; i <= 10; i++) {
+    const p = (i / 10) * size;
+    context.strokeStyle = i % 2 === 0 ? 'rgba(44, 76, 156, 0.2)' : 'rgba(44, 76, 156, 0.08)';
+    context.lineWidth = i % 2 === 0 ? 2 : 1;
+    context.beginPath();
+    context.moveTo(p, 0);
+    context.lineTo(p, size);
+    context.moveTo(0, p);
+    context.lineTo(size, p);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** A closed outline drawn on the part's top face (part millimetres; Sculta y becomes -z). */
+function outlineObject(polygon: Polygon, height: number, material: THREE.LineBasicMaterial | THREE.LineDashedMaterial): THREE.LineLoop {
+  const points = polygon.map((p) => new THREE.Vector3(p.x, height, -p.y));
+  const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), material);
+  line.computeLineDistances();
+  line.renderOrder = 10;
+  return line;
+}
+
+export interface BenchPointer {
+  point: Point;
+  /** True when the pointer is over the part's top face (or near it). */
+  onPart: boolean;
+}
+
+export class BenchView {
+  readonly canvas: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(30, 1, 1, 5000);
+  private controls: OrbitControls;
+  private part = new THREE.Mesh(undefined, stockMaterials.aluminium);
+  private edges = new THREE.LineSegments(undefined, partEdgeMaterial);
+  private guides = new THREE.Group();
+  private ghost = new THREE.Group();
+  private marker = new THREE.Group();
+  private thickness = 6;
+  private raycaster = new THREE.Raycaster();
+  private running = false;
+  private resizeObserver: ResizeObserver;
+  /** Where the thinnest-wall label should sit, in canvas pixels; null when hidden. */
+  markerLabel: { x: number; y: number; text: string } | null = null;
+  private markerMidpoint: THREE.Vector3 | null = null;
+  onFrame: (() => void) | null = null;
+
+  constructor(container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.canvas = this.renderer.domElement;
+    this.canvas.classList.add('bench-canvas');
+    container.appendChild(this.canvas);
+
+    this.scene.background = new THREE.Color('#efece5');
+    this.scene.environment = createStudioEnvironment(this.renderer);
+    this.scene.environmentIntensity = 0.55;
+    const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+    sun.position.set(-120, 260, 140);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 10, far: 800 });
+    sun.shadow.radius = 3;
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun, new THREE.HemisphereLight('#eef0f6', '#8f887a', 0.6));
+
+    const texture = paperTexture();
+    texture.repeat.set(40, 40);
+    // Offset so grid lines fall on whole 10 mm marks through the part's origin.
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 }));
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.receiveShadow = true;
+    this.scene.add(sheet);
+
+    this.part.castShadow = true;
+    this.part.receiveShadow = true;
+    this.part.add(this.edges);
+    this.scene.add(this.part, this.guides, this.ghost, this.marker);
+
+    this.controls = new OrbitControls(this.camera, this.canvas);
+    // Pointer drags belong to the tools; the camera turns with the right button or two fingers.
+    this.controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE } as unknown as typeof this.controls.mouseButtons;
+    this.controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE } as unknown as typeof this.controls.touches;
+    this.controls.enableDamping = true;
+    this.controls.minPolarAngle = 0;
+    this.controls.maxPolarAngle = 1.1;
+    this.controls.enablePan = false;
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+  }
+
+  private resize(): void {
+    const parent = this.canvas.parentElement!;
+    const width = parent.clientWidth;
+    const height = parent.clientHeight;
+    if (width === 0 || height === 0) return;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Sets up a new blank: guides, camera, material. The shape arrives later from Sculta. */
+  showBlank(blank: Blank, minimumWall: number): void {
+    this.thickness = blank.thickness;
+    this.setMaterial(blank.material);
+    this.guides.clear();
+    const dashed = new THREE.LineDashedMaterial({ color: inkColour, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.8, depthTest: false });
+    for (const hole of blank.boltHoles) {
+      this.guides.add(outlineObject(circle({ x: hole.x, y: hole.y }, hole.diameter / 2 + minimumWall, 48), blank.thickness + 0.05, dashed));
+    }
+    const box = bounds(blank.outline);
+    const size = Math.max(box.maxX - box.minX, (box.maxY - box.minY) * 1.4);
+    const centre = new THREE.Vector3((box.minX + box.maxX) / 2, 0, -(box.minY + box.maxY) / 2);
+    this.controls.target.copy(centre);
+    this.camera.position.copy(centre).add(new THREE.Vector3(0, size * 2.7, size * 1.05));
+    this.controls.update();
+    this.resize();
+  }
+
+  setMaterial(material: MaterialName): void {
+    this.part.material = stockMaterials[material];
+  }
+
+  setShape(geometry: THREE.BufferGeometry): void {
+    this.part.geometry = geometry;
+    this.edges.geometry = edgesOfPart(geometry);
+  }
+
+  shape(): THREE.BufferGeometry | null {
+    return this.part.geometry.attributes.position ? this.part.geometry : null;
+  }
+
+  /** The tool's outline under the pointer: ink when it can cut there, red when it cannot. */
+  showGhost(outlines: Polygon[], allowed: boolean): void {
+    this.ghost.clear();
+    const material = new THREE.LineBasicMaterial({ color: allowed ? inkColour : warningColour, depthTest: false, transparent: true });
+    for (const outline of outlines) this.ghost.add(outlineObject(outline, this.thickness + 0.1, material));
+  }
+
+  clearGhost(): void {
+    this.ghost.clear();
+  }
+
+  /** A red dimension line across the thinnest wall, with end ticks. */
+  showThinWall(gap: Gap | null, label: string): void {
+    this.marker.clear();
+    this.markerMidpoint = null;
+    this.markerLabel = null;
+    if (!gap) return;
+    const height = this.thickness + 0.15;
+    const from = new THREE.Vector3(gap.from.x, height, -gap.from.y);
+    const to = new THREE.Vector3(gap.to.x, height, -gap.to.y);
+    const material = new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true });
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), material);
+    line.renderOrder = 11;
+    this.marker.add(line);
+    for (const end of [from, to]) {
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.7, 16), new THREE.MeshBasicMaterial({ color: warningColour, depthTest: false }));
+      dot.rotation.x = -Math.PI / 2;
+      dot.position.copy(end);
+      dot.renderOrder = 12;
+      this.marker.add(dot);
+    }
+    this.markerMidpoint = from.clone().add(to).multiplyScalar(0.5);
+    this.markerLabel = { x: 0, y: 0, text: label };
+  }
+
+  /** Converts a pointer event to part millimetres on the top face. */
+  pointerAt(event: PointerEvent): BenchPointer {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.thickness);
+    const hit = new THREE.Vector3();
+    const onPlane = this.raycaster.ray.intersectPlane(plane, hit);
+    const onPart = this.part.geometry.attributes.position ? this.raycaster.intersectObject(this.part, false).length > 0 : false;
+    return { point: onPlane ? { x: hit.x, y: -hit.z } : { x: 0, y: 0 }, onPart };
+  }
+
+  /** Page coordinates of a point on the part's top face, for the specs. */
+  pagePointOf(point: Point): { x: number; y: number } {
+    const projected = new THREE.Vector3(point.x, this.thickness, -point.y).project(this.camera);
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: rect.left + ((projected.x + 1) / 2) * rect.width, y: rect.top + ((1 - projected.y) / 2) * rect.height };
+  }
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.renderer.setAnimationLoop(() => {
+      this.controls.update();
+      if (this.markerMidpoint && this.markerLabel) {
+        const projected = this.markerMidpoint.clone().project(this.camera);
+        this.markerLabel.x = ((projected.x + 1) / 2) * this.canvas.clientWidth;
+        this.markerLabel.y = ((1 - projected.y) / 2) * this.canvas.clientHeight;
+      }
+      this.renderer.render(this.scene, this.camera);
+      this.onFrame?.();
+    });
+  }
+
+  stop(): void {
+    this.running = false;
+    this.renderer.setAnimationLoop(null);
+  }
+
+  /** Paper colour, for panels that sit beside the canvas. */
+  static readonly paper = palette.paper;
+}

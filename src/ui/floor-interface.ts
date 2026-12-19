@@ -1,0 +1,373 @@
+// Everything drawn over the factory floor: cash and level, speed, the order board, the shop,
+// labels pinned to each line, and messages when money lands.
+import { clients, type Order } from '../game/orders.ts';
+import { materials } from '../game/parts.ts';
+import { millLevel, nextTier, reputationForNextLevel, upgrades } from '../game/catalog.ts';
+import { buy, level, offerFor, type BuyResult, type GameState, type Purchase } from '../game/state.ts';
+import type { FactoryView } from '../render/factory-view.ts';
+import { element, svg } from './dom.ts';
+import { icons, upgradeIcon } from './icons.ts';
+import { duration, grams, millimetres, money } from './format.ts';
+import { partDrawing } from './drawings.ts';
+
+export type Speed = 0 | 1 | 2 | 4;
+
+export interface FloorHooks {
+  openOrder(order: Order): void;
+  speedChanged(speed: Speed): void;
+  bought(purchase: Purchase): void;
+  restart(): void;
+}
+
+const tierName = (tier: number) => ['', 'Mk I', 'Mk II', 'Mk III'][tier] ?? '';
+
+export function monogramOf(name: string): string {
+  return name
+    .split(' ')
+    .map((word) => word[0] ?? '')
+    .filter((letter) => /[A-Z]/.test(letter))
+    .slice(0, 2)
+    .join('');
+}
+
+export class FloorInterface {
+  readonly root = element('div', { class: 'floor' });
+  private state: GameState;
+  private factory: FactoryView;
+  private hooks: FloorHooks;
+  private cash = element('output', { class: 'cash-value', 'aria-label': 'Cash' });
+  private levelText = element('span', { class: 'level-text' });
+  private levelBar = element('span', { class: 'level-fill' });
+  private board = element('ol', { class: 'board-cards' });
+  private shop = element('aside', { class: 'shop', 'aria-label': 'Shop', hidden: true });
+  private shopButton = element('button', { type: 'button', class: 'shop-button', 'aria-expanded': 'false' });
+  private speedButtons = new Map<Speed, HTMLButtonElement>();
+  private labels = element('div', { class: 'line-labels' });
+  private toasts = element('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
+  private floaters = element('div', { class: 'floaters', 'aria-hidden': 'true' });
+  private boardKey = '';
+  private shopKey = '';
+  private labelKey = '';
+  private seenDeliveries = 0;
+  private lastLevel = 1;
+  credit = element('p', { class: 'credit' });
+  private coachTip: HTMLElement;
+
+  constructor(state: GameState, factory: FactoryView, hooks: FloorHooks) {
+    this.state = state;
+    this.factory = factory;
+    this.hooks = hooks;
+    this.seenDeliveries = state.completedOrders;
+    this.lastLevel = level(state);
+
+    const brand = element('div', { class: 'brand' }, element('span', { class: 'wordmark' }, 'KERF'), element('span', { class: 'tagline' }, 'machine shop'));
+    const cashBlock = element('div', { class: 'cash' }, element('span', { class: 'cash-label' }, 'Cash'), this.cash);
+    const levelBlock = element(
+      'div',
+      { class: 'level', role: 'group', 'aria-label': 'Reputation' },
+      svg(icons.star),
+      this.levelText,
+      element('span', { class: 'level-track', 'aria-hidden': 'true' }, this.levelBar),
+    );
+    const hud = element('header', { class: 'hud' }, brand, cashBlock, levelBlock);
+
+    const speeds = element('div', { class: 'speeds', role: 'radiogroup', 'aria-label': 'Speed' });
+    const speedChoices: Array<[Speed, string, string]> = [
+      [0, 'Pause', icons.pause],
+      [1, 'Normal speed', icons.play],
+      [2, 'Double speed', icons.fast],
+      [4, 'Four times speed', icons.fastest],
+    ];
+    for (const [speed, label, icon] of speedChoices) {
+      const button = element('button', { type: 'button', role: 'radio', class: 'speed', 'aria-label': label, 'aria-checked': String(speed === 1), title: label });
+      button.append(svg(icon));
+      button.addEventListener('click', () => {
+        this.setSpeed(speed);
+        hooks.speedChanged(speed);
+      });
+      this.speedButtons.set(speed, button);
+      speeds.append(button);
+    }
+    this.shopButton.append(svg(icons.shop), document.createTextNode('Shop'));
+    this.shopButton.addEventListener('click', () => this.toggleShop());
+    const menu = element('button', { type: 'button', class: 'icon-button restart', 'aria-label': 'Start a new shop', title: 'Start a new shop' });
+    menu.append(svg(icons.restart));
+    menu.addEventListener('click', () => {
+      if (confirm('Start a new shop? This shop and its cash are lost.')) hooks.restart();
+    });
+    const controls = element('div', { class: 'controls' }, speeds, this.shopButton, menu);
+
+    this.coachTip = element('span', { class: 'coach-tip', hidden: true }, 'Start here: open this order');
+    const boardSection = element('section', { class: 'board', 'aria-labelledby': 'board-title' }, element('h2', { id: 'board-title' }, 'Orders', this.coachTip), this.board);
+    this.root.append(this.labels, this.floaters, hud, controls, boardSection, this.shop, this.toasts, this.credit);
+  }
+
+  setState(state: GameState): void {
+    this.state = state;
+    this.seenDeliveries = state.completedOrders;
+    this.lastLevel = level(state);
+    this.boardKey = this.shopKey = this.labelKey = '';
+  }
+
+  setSpeed(speed: Speed): void {
+    for (const [value, button] of this.speedButtons) button.setAttribute('aria-checked', String(value === speed));
+  }
+
+  toggleShop(open?: boolean): void {
+    const show = open ?? this.shop.hidden;
+    this.shop.hidden = !show;
+    this.shopButton.setAttribute('aria-expanded', String(show));
+    this.shopKey = '';
+  }
+
+  /** Text and lists: called a few times a second. */
+  refresh(): void {
+    const state = this.state;
+    this.cash.textContent = money(state.cash);
+    const currentLevel = level(state);
+    const next = reputationForNextLevel(state.reputation);
+    this.levelText.textContent = `Level ${currentLevel}`;
+    this.levelBar.style.width = next ? `${((state.reputation - next.from) / (next.to - next.from)) * 100}%` : '100%';
+    this.levelText.parentElement!.title = next ? `Reputation ${state.reputation} of ${next.to} for level ${currentLevel + 1}` : `Reputation ${state.reputation}`;
+    this.refreshBoard();
+    if (!this.shop.hidden) this.refreshShop();
+    this.announceDeliveries();
+    if (currentLevel > this.lastLevel) {
+      const unlocked = upgrades.filter((u) => u.level === currentLevel).map((u) => u.title);
+      if (currentLevel === millLevel) unlocked.unshift('Mill');
+      this.toast(`Level ${currentLevel}`, unlocked.length ? `Now in the shop: ${unlocked.join(', ')}` : 'Bigger orders are coming', 'level');
+      this.lastLevel = currentLevel;
+    }
+  }
+
+  private refreshBoard(): void {
+    const state = this.state;
+    const key = JSON.stringify([state.board.map((o) => [o.id, state.drafts[o.id]?.length ?? 0, Math.floor((o.expiresAt - state.time) / 15)]), state.coached]);
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.coachTip.hidden = !(state.completedOrders === 0 && state.board.some((o) => o.id === 'order-first'));
+    if (state.board.length === 0) {
+      this.board.replaceChildren(element('li', { class: 'board-empty' }, 'New orders arrive every half minute'));
+      return;
+    }
+    this.board.replaceChildren(...state.board.map((order) => element('li', {}, this.orderCard(order))));
+  }
+
+  private orderCard(order: Order): HTMLButtonElement {
+    const client = clients[order.clientIndex]!;
+    const draft = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
+    const card = element('button', {
+      type: 'button',
+      class: `order-card${order.id === 'order-first' && this.state.completedOrders === 0 ? ' coach' : ''}`,
+      'aria-label': `Order from ${client.name}: ${order.quantity} ${order.shape}s`,
+    });
+    const monogram = element('span', { class: 'monogram small', style: `background:${client.colour}`, 'aria-hidden': 'true' }, monogramOf(client.name));
+    const head = element(
+      'span',
+      { class: 'card-head' },
+      monogram,
+      element('span', { class: 'card-client' }, client.name),
+      order.repeatCuts ? element('span', { class: 'badge' }, 'Repeat') : null,
+      element('span', { class: 'card-quantity' }, `×${order.quantity}`),
+    );
+    const drawing = element('span', { class: 'card-drawing' });
+    drawing.append(svg(partDrawing(order.blank, draft, 132, 74)));
+    const swatch = element('span', { class: `swatch ${order.blank.material}`, 'aria-hidden': 'true' });
+    const cells = element(
+      'span',
+      { class: 'card-cells' },
+      element('span', { class: 'cell' }, element('small', {}, 'Limit'), element('b', {}, grams(order.weightLimit))),
+      element('span', { class: 'cell' }, element('small', {}, 'Wall'), element('b', {}, millimetres(order.minimumWall))),
+      element('span', { class: 'cell' }, element('small', {}, 'Pay'), element('b', {}, money(order.payPerPart))),
+    );
+    const leftOnBoard = order.expiresAt - this.state.time;
+    const foot = element(
+      'span',
+      { class: 'card-foot' },
+      swatch,
+      element('span', {}, `${materials[order.blank.material].label} ${order.blank.thickness} mm`),
+      element('span', { class: 'card-due' }, svg(icons.clock), duration(order.allowedSeconds)),
+    );
+    const expiry = leftOnBoard < 1e9 ? element('span', { class: 'card-expiry', style: `width:${Math.max(0, Math.min(100, (leftOnBoard / 360) * 100))}%`, 'aria-hidden': 'true' }) : null;
+    card.append(head, drawing, cells, foot);
+    if (expiry) card.append(expiry);
+    if (draft.length && !order.repeatCuts) card.append(element('span', { class: 'badge draft' }, 'Draft'));
+    card.addEventListener('click', () => this.hooks.openOrder(order));
+    return card;
+  }
+
+  private buyButton(purchase: Purchase, label: string, busy = false, showLabel = false): HTMLButtonElement {
+    const offer = offerFor(this.state, purchase);
+    const button = element('button', { type: 'button', class: `buy${showLabel ? ' with-label' : ''}` });
+    if (!offer) return button;
+    const lockedLevel = level(this.state) < offer.level;
+    const short = this.state.cash < offer.price;
+    button.append(element('span', { class: 'buy-label' }, label), element('span', { class: 'buy-price' }, lockedLevel ? `Level ${offer.level}` : money(offer.price)));
+    button.disabled = lockedLevel || busy;
+    button.classList.toggle('short', short && !lockedLevel);
+    if (lockedLevel) button.prepend(svg(icons.lock));
+    button.setAttribute('aria-label', `${label}: ${lockedLevel ? `needs level ${offer.level}` : money(offer.price)}${busy ? ', line busy' : ''}`);
+    button.addEventListener('click', () => this.attemptBuy(purchase, label, button));
+    return button;
+  }
+
+  attemptBuy(purchase: Purchase, label: string, button?: HTMLElement): BuyResult {
+    const result = buy(this.state, purchase);
+    if (result.ok) {
+      this.toast(label, 'Bought', 'bought');
+      this.hooks.bought(purchase);
+      this.shopKey = this.labelKey = '';
+      this.refresh();
+    } else {
+      const reasons = { level: 'Not yet: needs a higher level', cash: 'Not enough cash yet', unavailable: 'Already owned', busy: 'Finish the line’s order first' };
+      this.toast(label, reasons[result.reason], 'refused');
+      button?.classList.remove('refused');
+      void button?.offsetWidth;
+      button?.classList.add('refused');
+    }
+    return result;
+  }
+
+  private refreshShop(): void {
+    const state = this.state;
+    const key = JSON.stringify([Math.floor(state.cash), state.owned, state.lines.map((l) => [l.hasMill, l.drillTier, l.millTier, Boolean(l.job)]), state.reputation]);
+    if (key === this.shopKey) return;
+    this.shopKey = key;
+    const closeButton = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the shop' });
+    closeButton.append(svg(icons.close));
+    closeButton.addEventListener('click', () => this.toggleShop(false));
+    const lineRows = state.lines.map((line) => {
+      const busy = Boolean(line.job);
+      const machines = element('div', { class: 'machines' });
+      machines.append(
+        element('span', { class: 'machine' }, svg(upgradeIcon('drill')), `Drill ${tierName(line.drillTier)}`),
+        nextTier(line.drillTier) ? this.buyButton({ kind: 'tier', lineIndex: line.index, machine: 'drill' }, `Drill ${tierName(nextTier(line.drillTier)!)}`, busy, true) : element('span', { class: 'maxed' }, 'Fastest'),
+      );
+      if (line.hasMill) {
+        machines.append(
+          element('span', { class: 'machine' }, svg(icons.mill), `Mill ${tierName(line.millTier)}`),
+          nextTier(line.millTier) ? this.buyButton({ kind: 'tier', lineIndex: line.index, machine: 'mill' }, `Mill ${tierName(nextTier(line.millTier)!)}`, busy, true) : element('span', { class: 'maxed' }, 'Fastest'),
+        );
+      } else {
+        machines.append(element('span', { class: 'machine missing' }, svg(icons.mill), 'No mill'), this.buyButton({ kind: 'mill', lineIndex: line.index }, 'Add a mill', busy, true));
+      }
+      return element('li', { class: 'shop-line' }, element('h4', {}, `Line ${line.index + 1}`, busy ? element('small', {}, ' · making an order') : null), machines);
+    });
+    const available = upgrades.filter((u) => !state.owned.includes(u.id)).sort((a, b) => a.level - b.level || a.price - b.price);
+    const upgradeRows = available.map((upgrade) =>
+      element(
+        'li',
+        { class: `shop-item${level(state) < upgrade.level ? ' locked' : ''}` },
+        svg(upgradeIcon(upgrade.icon)),
+        element('span', { class: 'shop-text' }, element('b', {}, upgrade.title), element('small', {}, upgrade.effect)),
+        this.buyButton({ kind: 'upgrade', id: upgrade.id }, upgrade.title),
+      ),
+    );
+    const next = reputationForNextLevel(state.reputation);
+    this.shop.replaceChildren(
+      element('header', {}, element('h2', {}, 'Shop'), closeButton),
+      element('p', { class: 'shop-note' }, next ? `Deliver on time to reach level ${level(state) + 1} (${state.reputation} of ${next.to}). Parts well under the limit count double.` : 'Top level reached.'),
+      element('h3', {}, 'Your lines'),
+      element('ul', { class: 'shop-lines' }, ...lineRows),
+      element('h3', {}, 'Upgrades'),
+      element('ul', { class: 'shop-items' }, ...upgradeRows),
+    );
+  }
+
+  /** Labels pinned to lines: what each line is making, or what it costs to build. */
+  placeLabels(): void {
+    const state = this.state;
+    const key = JSON.stringify([
+      state.lines.map((l) => [l.index, l.hasMill, l.job?.order.id, l.job?.packed, l.job?.shipsAt !== undefined, Math.floor(Math.max(0, (l.job?.dueAt ?? 0) - state.time) / 5)]),
+      level(state),
+      Math.floor(state.cash / 50),
+    ]);
+    if (key !== this.labelKey) {
+      this.labelKey = key;
+      this.labels.replaceChildren(...this.buildLabels());
+    }
+    for (const label of this.labels.children as HTMLCollectionOf<HTMLElement>) {
+      const line = Number(label.dataset.line);
+      const station = Number(label.dataset.station);
+      const view = this.factory.lines[line];
+      if (!view) continue;
+      const position = this.factory.screenPosition(view.anchor(station, Number(label.dataset.height)));
+      label.hidden = !position;
+      if (position) label.style.transform = `translate(${position.x}px, ${position.y}px) translate(-50%, -100%)`;
+    }
+  }
+
+  private buildLabels(): HTMLElement[] {
+    const state = this.state;
+    const labels: HTMLElement[] = [];
+    for (const line of state.lines) {
+      const job = line.job;
+      const label = element('div', { class: `line-label${job ? ' busy' : ''}`, 'data-line': line.index, 'data-station': 0, 'data-height': 150 });
+      if (job) {
+        const client = clients[job.order.clientIndex]!;
+        const left = job.dueAt - state.time;
+        label.append(
+          element('span', { class: 'monogram small', style: `background:${client.colour}` }, monogramOf(client.name)),
+          element('span', { class: 'line-progress' }, element('b', {}, `${job.packed}/${job.order.quantity}`), element('small', {}, job.shipsAt !== undefined ? 'Shipping' : left >= 0 ? `due ${duration(left)}` : 'late')),
+        );
+        label.classList.toggle('late', left < 0 && job.shipsAt === undefined);
+        label.setAttribute('aria-label', `Line ${line.index + 1}: ${job.packed} of ${job.order.quantity} packed`);
+      } else {
+        label.append(element('b', {}, `Line ${line.index + 1}`), element('small', {}, 'Idle: pick an order'));
+      }
+      labels.push(label);
+      if (!line.hasMill) {
+        const mill = this.buyLabel({ kind: 'mill', lineIndex: line.index }, 'Add a mill', line.index, 2, 120, Boolean(job));
+        if (mill) labels.push(mill);
+      }
+    }
+    const nextLine = state.lines.length + 1;
+    if (nextLine <= 4) {
+      const label = this.buyLabel({ kind: 'upgrade', id: `line-${nextLine}` }, `Build Line ${nextLine}`, nextLine - 1, 2, 150, false);
+      if (label) labels.push(label);
+    }
+    return labels;
+  }
+
+  private buyLabel(purchase: Purchase, text: string, line: number, station: number, height: number, busy: boolean): HTMLElement | null {
+    const offer = offerFor(this.state, purchase);
+    if (!offer) return null;
+    const locked = level(this.state) < offer.level;
+    const button = element(
+      'button',
+      { type: 'button', class: `line-label buy-label-3d${locked ? ' locked' : ''}`, 'data-line': line, 'data-station': station, 'data-height': height, disabled: locked || busy },
+      locked ? svg(icons.lock) : null,
+      element('b', {}, text),
+      element('small', {}, locked ? `Level ${offer.level}` : busy ? 'after this order' : money(offer.price)),
+    );
+    button.addEventListener('click', () => this.attemptBuy(purchase, text, button));
+    return button;
+  }
+
+  private announceDeliveries(): void {
+    const state = this.state;
+    const fresh = state.completedOrders - this.seenDeliveries;
+    if (fresh <= 0) return;
+    this.seenDeliveries = state.completedOrders;
+    for (const delivery of state.deliveries.slice(-fresh)) {
+      const client = clients[delivery.clientIndex]!;
+      const stars = delivery.reputation > 0 ? `+${delivery.reputation} reputation` : `${delivery.reputation} reputation`;
+      this.toast(`${client.name} paid ${money(delivery.amount)}`, delivery.late ? `Late: paid 60%. ${stars}` : `On time. ${stars}`, delivery.late ? 'late' : 'paid');
+      const view = this.factory.lines[delivery.lineIndex];
+      const position = view ? this.factory.screenPosition(view.anchor(4, 90)) : null;
+      if (position) {
+        const floater = element('span', { class: 'floater', style: `left:${position.x}px;top:${position.y}px` }, `+${money(delivery.amount)}`);
+        this.floaters.append(floater);
+        setTimeout(() => floater.remove(), 2600);
+      }
+    }
+  }
+
+  toast(title: string, detail: string, kind: 'paid' | 'late' | 'level' | 'bought' | 'refused' | 'info'): void {
+    const node = element('div', { class: `toast ${kind}` }, element('b', {}, title), element('span', {}, detail));
+    this.toasts.append(node);
+    setTimeout(() => node.classList.add('leaving'), 3800);
+    setTimeout(() => node.remove(), 4300);
+    while (this.toasts.children.length > 4) this.toasts.firstElementChild!.remove();
+  }
+}
