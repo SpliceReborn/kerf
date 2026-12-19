@@ -60,6 +60,14 @@ running. The last commit is built but its specs have **not** been run.
   under the same licence. Also whether Lyria's terms allow its music in a public game. His
   call, with qualified advice.
 
+**Design check findings left standing (Darren's eye)**
+- The design checker flags the coloured bar down the left side of the messages (`.toast`) and
+  of the tour card (`.tour`) in `src/ui/style.css`. Both were there before 20 Dec 2026's
+  work. The bar's colour is how a message shows paid, late or refused, so changing it is a
+  change of look: decide with Darren, then run the specs and a look run.
+- Recorded as intended in `.impeccable/config.json`: the sound board page (`sounds.html`) uses
+  the game's own paper colour.
+
 **Ideas not started**
 - A one-tap "make again" on repeat orders; visible differences between machine tiers; the
   foreman's work shown on the floor; progress while the game is closed.

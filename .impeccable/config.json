@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "sounds.html"
+        ],
+        "createdAt": "2026-12-19T17:51:31.963Z",
+        "reason": "KAI decided: sounds.html is a dev-only sound board that reuses the game's existing drafting-paper palette from src/ui/style.css (--paper), not a new surface"
+      }
+    ]
+  }
+}
