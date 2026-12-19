@@ -3,12 +3,12 @@
 ## Start here
 
 **As of** 20 Dec 2026, late: stopped in the middle because Darren had to shut down. Checked: git
-(three commits ahead of origin with this handoff, not pushed), the build (`npm run build` passes), nothing left
+(everything after `df8922f` is unpushed), the build (`npm run build` passes), nothing left
 running. The last commit is built but its specs have **not** been run.
 
 **State**
-- Branch `main`. Not pushed: `472c0fd` (sound), `29d7ad7` (tour, bench, phone bar) and this
-  handoff.
+- Branch `main`. Everything after `df8922f` is unpushed: `472c0fd` (sound), `29d7ad7` (tour,
+  bench, phone bar) and the handoff commits.
 - **Sound, commit `472c0fd`: verified.** 33 unit tests, 52 browser runs (26 scenarios at laptop
   and phone sizes) and the 4 speed checks passed with it. 25 sound effects, six machine sounds
   and built-in music, all made in the browser; "Settings" (gear) panel; M key. Detail:
@@ -27,20 +27,27 @@ running. The last commit is built but its specs have **not** been run.
 1. Run the checks the last commit still owes: `npm run test:unit`, then `npm run test:e2e`.
    New and most likely to need a fix: 5.8 and 2.6. `opening.spec.ts` reads "Level 1", whose
    markup changed. If a spec and the plan disagree with the app, the plan decides.
+   - Owed to the plan: the tour card "Not ready to make yet" (shown when "Make" is greyed out
+     for a reason other than a thin wall: a split part, every line busy, too little cash) is
+     on screen but not in `e2e/game/plan.md`. Add it under 5.8 or as 5.9, then its spec.
 2. `npx playwright test e2e/performance --project=desktop` (four speed checks).
 3. Look runs on a dev server (`npm run dev`, port 4380):
    `E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 E2E_LOOK_DIR=<folder> npx playwright test e2e/look`.
-   - `growth-capture` failed before this session's change (mirroring stayed on between
-     orders and doubled every hole). It should pass now: confirm.
+   - `growth-capture` failed at the start of this session ("A cut splits the part" on its
+     brass order). Likely cause, not confirmed: mirroring stayed on from the order before and
+     doubled every hole. The bench now opens with mirroring off: see whether it passes.
    - `settings-capture` saves the top bar at 360 px: check the cash panel and the controls no
      longer overlap. With six-digit cash they may still touch at 360 px.
-4. Commit any fixes, then ask Darren before pushing.
-5. Darren listens: `npm run dev`, then http://localhost:4380/sounds.html plays each sound
+4. Run the listen run again and correct the loudness figures in `notes/kerf-notes.md`
+   ("Sound"): they were worked out from a run made before the last level changes.
+   `E2E_BASE_URL=http://localhost:4380 E2E_LISTEN_DIR=<folder> npx playwright test e2e/listen --project=desktop`
+5. Commit any fixes, then ask Darren before pushing.
+6. Darren listens: `npm run dev`, then http://localhost:4380/sounds.html plays each sound
    alone; then five minutes of play. Adjust levels from what he says (how: kerf-notes, "Sound").
-6. Darren's music: `notes/music-brief.md` says what to ask Lyria for and where the files go.
-7. Review with Darren: plan sections 1 to 4 and 6, and scenarios 2.6, 5.7 and 5.8
+7. Darren's music: `notes/music-brief.md` says what to ask Lyria for and where the files go.
+8. Review with Darren: plan sections 1 to 4 and 6, and scenarios 2.6, 5.7 and 5.8
    (all `Reviewed: no`).
-8. Only when he says so: hosting for kerf.darrenseet.com and deploy.
+9. Only when he says so: hosting for kerf.darrenseet.com and deploy.
 
 **Waiting on Darren**
 - His ears: whether the sounds and the built-in music are good enough, and which to change.

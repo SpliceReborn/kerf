@@ -32,9 +32,10 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   (LUFS, from `e2e/listen`) and spectrum pictures. Treat every level as a first guess.
 - To listen: `npm run dev`, then http://localhost:4380/sounds.html plays each sound alone.
 - To change a level: `level` in a recipe, `loudness` in a machine design, `builtInLoudness` in
-  `music.ts`. Then run `e2e/listen` and read `report.md`. Where they stand now (loudest 0.4 s,
-  before the volume slider): payment and level up about -18 LUFS, a bench cut -22, one machine
-  close up -26, music -26, a button tick -42.
+  `music.ts`. Then run `e2e/listen` and read `report.md`. Rough figures, worked out from a run
+  made before the last level changes and not measured again (before the volume slider): payment
+  and level up about -18 LUFS in their loudest 0.4 s, a bench cut -22, one machine close up
+  -26, the music about -26 over the whole piece, a button tick -42.
 - The floor is heard from where the camera looks (`floor-events.ts`, `hearing`): zooming in
   on a machine turns it up about 2.5 times, and it pans left or right with the screen.
   Several machines of one kind share one voice, so four lines cost the same as one.

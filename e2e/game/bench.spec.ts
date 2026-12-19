@@ -74,6 +74,7 @@ test('Pockets wait for a mill', { tag: ['@plan-2.5'] }, async ({ page }) => {
 
 test('Opening the bench starts with the 10 mm drill and mirroring off', { tag: ['@plan-2.6'] }, async ({ page }) => {
   const pressed = (name: string) => expect(page.getByRole('button', { name, exact: true }));
+  await openFirstOrder(page);
   await test.step('Step 1: choose mirroring and the 6 mm drill', async () => {
     await page.getByRole('button', { name: 'Mirror left to right' }).click();
     await page.getByRole('button', { name: 'Drill 6 mm' }).click();
