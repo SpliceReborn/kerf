@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { createStage } from './render/stage.ts';
 import { buildLibrary } from './render/model-library.ts';
 import { FactoryView } from './render/factory-view.ts';
-import { scultaStatistics } from './sculta/client.ts';
+import { runSculta, scultaStatistics } from './sculta/client.ts';
 import { advance, newGame, saveVersion, type GameState } from './game/state.ts';
 import { BenchPanel } from './ui/bench-panel.ts';
 import { FloorInterface, type Speed } from './ui/floor-interface.ts';
 import { element } from './ui/dom.ts';
+import { Tour } from './ui/tour.ts';
 
 const saveKey = 'kerf-save';
 
@@ -67,11 +68,15 @@ export async function startApp(): Promise<void> {
   const stage = createStage(viewport);
 
   const started = performance.now();
+  // Loads Sculta into the bench's own worker now, so the first order opens without waiting.
+  void runSculta([], 'interactive');
   const library = await buildLibrary((_, done, total) => opening.progress(done, total));
   const buildMilliseconds = scultaStatistics.milliseconds;
   const factory = new FactoryView(stage, library);
   let state = loadGame();
   factory.frameOwned(state.lines.length, true);
+  // While the intro still covers the floor, so the first truck or mill does not stall a frame.
+  await stage.prepareShaders();
 
   let speed: Speed = 1;
   let lastCameraTouch = 0;
@@ -80,6 +85,7 @@ export async function startApp(): Promise<void> {
     openOrder: (order) => {
       bench.open(order);
       stage.hidden = true;
+      tour.update();
     },
     speedChanged: (value) => (speed = value),
     bought: (purchase) => {
@@ -91,11 +97,18 @@ export async function startApp(): Promise<void> {
       floor.setState(state);
       bench.setState(state);
       factory.frameOwned(1);
+      tour.update();
       saveGame(state);
     },
+    showTour: () => {
+      tour.restart();
+      saveGame(state);
+    },
+    shopOpened: () => tour.shopOpened(),
   });
   const bench = new BenchPanel(state, factory.store, {
     started: (lineIndex) => {
+      tour.orderStarted();
       floor.toast(`Line ${lineIndex + 1} is cutting`, 'Watch the parts take shape', 'info');
       // Swoop in on the drill so the first part is seen being cut, then back to the overview,
       // unless the player has taken the camera meanwhile.
@@ -110,11 +123,23 @@ export async function startApp(): Promise<void> {
     closed: () => {
       stage.hidden = false;
       floor.refresh();
+      tour.update();
     },
-    changed: () => {},
+    changed: () => tour.update(),
     openShop: () => floor.toggleShop(true),
   });
   overlay.append(floor.root, bench.root);
+  const tour = new Tour({
+    state: () => state,
+    bench: () => bench.tourProgress(),
+    orderCard: (orderId) => floor.orderCard(orderId),
+    board: floor.boardSection,
+    controls: floor.controls,
+    speedButtons: floor.speeds,
+    shopButton: floor.shopButton,
+    floor: floor.root,
+  });
+  await bench.prepareShaders();
 
   const statistics = library.statistics;
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
@@ -135,6 +160,7 @@ export async function startApp(): Promise<void> {
     if (sinceRefresh > 0.15) {
       sinceRefresh = 0;
       floor.refresh();
+      tour.update();
     }
     if (sinceSave > 4) {
       sinceSave = 0;
@@ -145,9 +171,12 @@ export async function startApp(): Promise<void> {
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
   floor.refresh();
+  tour.update();
   // For the specs: lets a test read the game without reaching into modules.
   (window as unknown as { kerf: unknown }).kerf = {
     state: () => state,
     benchPoint: (x: number, y: number) => bench.pagePointOf(x, y),
+    graphicsMemory: () => ({ floor: { ...stage.renderer.info.memory }, bench: bench.graphicsMemory() }),
+    drawingQuality: () => stage.quality(),
   };
 }

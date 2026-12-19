@@ -2,6 +2,8 @@
 // gauges say whether the part meets the order and what it earns.
 import * as THREE from 'three';
 import { BenchView } from '../render/bench-view.ts';
+import { edgesOfPart } from '../render/materials.ts';
+import type { BenchProgress } from './tour.ts';
 import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
@@ -41,6 +43,9 @@ const toolButtons: ToolButton[] = [
   { tool: { kind: 'erase' }, label: 'Erase', key: 'e', icon: icons.erase, locked: () => null },
 ];
 
+/** The stations in the time chart, in line order. */
+const stationLabels = ['Saw', 'Drill', 'Mill', 'Check', 'Pack'];
+
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 const snap = (value: number, step = 1) => Math.round(value / step) * step;
 const cutKey = (cut: Cut) => JSON.stringify(cut, (_, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
@@ -58,6 +63,7 @@ interface Measured {
 export interface BenchHooks {
   started(lineIndex: number): void;
   closed(): void;
+  /** The cuts changed, or Sculta measured them. */
   changed(): void;
   openShop(): void;
 }
@@ -87,6 +93,7 @@ export class BenchPanel {
   /** Where the arrow keys aim, in part millimetres. */
   private keyboardPoint: Point | null = null;
   private elements: Record<string, HTMLElement> = {};
+  private linesKey = '';
   private toolElements = new Map<ToolButton, HTMLButtonElement>();
 
   constructor(state: GameState, store: PartGeometryStore, hooks: BenchHooks) {
@@ -108,6 +115,32 @@ export class BenchPanel {
   /** Page coordinates of a point on the part, in millimetres: lets the specs aim the tools. */
   pagePointOf(x: number, y: number): { x: number; y: number } {
     return this.view.pagePointOf({ x, y });
+  }
+
+  prepareShaders(): Promise<void> {
+    return this.view.prepareShaders();
+  }
+
+  /** Shapes held in the bench's graphics memory, for the speed checks. */
+  graphicsMemory(): { geometries: number; textures: number } {
+    return this.view.graphicsMemory();
+  }
+
+  /** Where the player is on the bench, for the guided tour; null when it is closed. */
+  tourProgress(): BenchProgress | null {
+    const order = this.order;
+    if (!order) return null;
+    const ui = this.elements;
+    const shown = this.measured && this.measured.key.startsWith(`${order.id}:`) ? this.measured : null;
+    return {
+      order,
+      cuts: this.cuts.length,
+      weight: shown?.weight ?? null,
+      makeLabel: ui.make!.textContent ?? '',
+      weightGauge: ui.weightGauge!,
+      makeButton: ui.make!,
+      dock: (phone) => (phone ? ui.tourSlot! : ui.stageArea!),
+    };
   }
 
   isOpen(): boolean {
@@ -150,13 +183,21 @@ export class BenchPanel {
 
     ui.weightValue = element('output', { class: 'gauge-value', 'aria-label': 'Weight' });
     ui.weightNote = element('p', { class: 'gauge-note' });
-    ui.weightBar = element('div', { class: 'weight-bar', 'aria-hidden': 'true' });
+    ui.weightFill = element('span', { class: 'weight-fill' });
+    ui.weightLimit = element('span', { class: 'weight-limit' });
+    ui.weightLimitLabel = element('span', { class: 'weight-limit-label' });
+    ui.weightBar = element('div', { class: 'weight-bar', 'aria-hidden': 'true' }, ui.weightFill, ui.weightLimit, ui.weightLimitLabel);
     const weight = element('section', { class: 'gauge', 'aria-label': 'Weight gauge' }, element('h3', {}, 'Weight'), ui.weightValue, ui.weightBar, ui.weightNote);
+    ui.weightGauge = weight;
     ui.wallValue = element('output', { class: 'gauge-value', 'aria-label': 'Thinnest wall' });
     ui.wallNote = element('p', { class: 'gauge-note' });
     const wall = element('section', { class: 'gauge', 'aria-label': 'Wall gauge' }, element('h3', {}, 'Thinnest wall'), ui.wallValue, ui.wallNote);
     ui.timeValue = element('output', { class: 'gauge-value', 'aria-label': 'Time per part' });
     ui.timeChart = element('div', { class: 'time-chart', 'aria-hidden': 'true' });
+    for (const label of stationLabels) {
+      const bar = element('div', { class: 'time-bar' }, element('span', { class: 'time-fill' }), element('span', { class: 'time-label' }, label));
+      ui.timeChart.append(bar);
+    }
     ui.timeNote = element('p', { class: 'gauge-note' });
     const time = element('section', { class: 'gauge', 'aria-label': 'Time gauge' }, element('h3', {}, 'Time per part'), ui.timeValue, ui.timeChart, ui.timeNote);
     ui.earnValue = element('output', { class: 'gauge-value', 'aria-label': 'Profit for the order' });
@@ -170,7 +211,11 @@ export class BenchPanel {
     ui.drawing = element('button', { type: 'button', class: 'quiet-button' });
     ui.drawing.append(svg(icons.drawing), document.createTextNode('Client drawing'));
     const actions = element('div', { class: 'bench-actions' }, ui.lines, ui.make, ui.reason, ui.drawing);
-    const side = element('aside', { class: 'bench-side' }, header, gauges, actions);
+    ui.stageArea = stageArea;
+    // On a phone the tour card sits here, above the gauges, so the card and the weight fit
+    // together above the Make button.
+    ui.tourSlot = element('div', { class: 'tour-slot' });
+    const side = element('aside', { class: 'bench-side' }, header, ui.tourSlot, gauges, actions);
 
     ui.drawingDialog = element('dialog', { class: 'drawing-dialog', 'aria-label': 'Client drawing' });
     this.root.append(stageArea, side, ui.drawingDialog);
@@ -557,6 +602,7 @@ export class BenchPanel {
           key,
         };
         this.refresh();
+        this.hooks.changed();
       })
       .catch((error) => {
         console.error(error);
@@ -614,11 +660,11 @@ export class BenchPanel {
     const limitAt = (order.weightLimit / heaviest) * 100;
     const weightAt = weight === null ? 100 : Math.min(100, (weight / heaviest) * 100);
     ui.weightValue!.textContent = weight === null ? '…' : grams(weight, true);
-    ui.weightBar!.replaceChildren(
-      element('span', { class: 'weight-fill', style: `width:${weightAt}%` }),
-      element('span', { class: 'weight-limit', style: `left:${limitAt}%` }),
-      element('span', { class: 'weight-limit-label', style: `left:${limitAt}%` }, `limit ${grams(order.weightLimit)}`),
-    );
+    // Updated in place, so the bar slides to its new length.
+    ui.weightFill!.style.width = `${weightAt}%`;
+    ui.weightLimit!.style.left = `${limitAt}%`;
+    ui.weightLimitLabel!.style.left = `${limitAt}%`;
+    ui.weightLimitLabel!.textContent = `limit ${grams(order.weightLimit)}`;
     const over = weight !== null && weight > order.weightLimit;
     ui.weightBar!.classList.toggle('over', over);
     ui.weightNote!.textContent =
@@ -643,27 +689,29 @@ export class BenchPanel {
     if (this.chosenLine === null || !options.find((o) => o.line.index === this.chosenLine)?.available) {
       this.chosenLine = options.find((o) => o.available)?.line.index ?? null;
     }
-    ui.lines!.replaceChildren(
-      ...options.map((option) => {
-        const button = element(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            class: 'line-choice',
-            'aria-checked': String(option.line.index === this.chosenLine),
-            disabled: !option.available,
-          },
-          `Line ${option.line.index + 1}`,
-          option.reason ? element('small', {}, option.reason) : null,
-        );
-        button.addEventListener('click', () => {
-          this.chosenLine = option.line.index;
-          this.refresh();
-        });
-        return button;
-      }),
-    );
+    // Rebuilt only when the choices change, so a focused button keeps its focus.
+    const linesKey = JSON.stringify(options.map((o) => [o.line.index, o.available, o.reason]));
+    if (linesKey !== this.linesKey) {
+      this.linesKey = linesKey;
+      ui.lines!.replaceChildren(
+        ...options.map((option) => {
+          const button = element(
+            'button',
+            { type: 'button', role: 'radio', class: 'line-choice', 'data-line': option.line.index, disabled: !option.available },
+            `Line ${option.line.index + 1}`,
+            option.reason ? element('small', {}, option.reason) : null,
+          );
+          button.addEventListener('click', () => {
+            this.chosenLine = option.line.index;
+            this.refresh();
+          });
+          return button;
+        }),
+      );
+    }
+    for (const button of ui.lines!.children as HTMLCollectionOf<HTMLElement>) {
+      button.setAttribute('aria-checked', String(Number(button.dataset.line) === this.chosenLine));
+    }
 
     // Time
     const line = this.state.lines.find((l) => l.index === (this.chosenLine ?? 0)) ?? this.state.lines[0]!;
@@ -671,24 +719,13 @@ export class BenchPanel {
     const perPart = secondsPerPart(times, currentBeltSpeed(this.state));
     const ready = perPart * order.quantity + 12;
     ui.timeValue!.textContent = `${perPart.toFixed(1)} s`;
-    const entries: Array<[string, number]> = [
-      ['Saw', times.feeder],
-      ['Drill', times.drill],
-      ['Mill', times.mill],
-      ['Check', times.inspection],
-      ['Pack', times.packer],
-    ];
-    const slowest = Math.max(...entries.map(([, s]) => s));
-    ui.timeChart!.replaceChildren(
-      ...entries.map(([label, seconds]) =>
-        element(
-          'div',
-          { class: `time-bar${seconds === slowest ? ' slowest' : ''}` },
-          element('span', { class: 'time-fill', style: `height:${Math.max(4, (seconds / Math.max(slowest, 0.1)) * 100)}%` }),
-          element('span', { class: 'time-label' }, label),
-        ),
-      ),
-    );
+    const stationSeconds = [times.feeder, times.drill, times.mill, times.inspection, times.packer];
+    const slowest = Math.max(...stationSeconds);
+    stationSeconds.forEach((seconds, index) => {
+      const bar = ui.timeChart!.children[index] as HTMLElement;
+      bar.classList.toggle('slowest', seconds === slowest);
+      (bar.firstElementChild as HTMLElement).style.height = `${Math.max(4, (seconds / Math.max(slowest, 0.1)) * 100)}%`;
+    });
     const late = ready > order.allowedSeconds;
     ui.timeNote!.textContent = `All ${order.quantity} ready in ${duration(ready)}${late ? `, after the ${duration(order.allowedSeconds)} due: paid 60%` : `, due in ${duration(order.allowedSeconds)}`}`;
     ui.timeNote!.classList.toggle('bad', late);
@@ -763,7 +800,10 @@ export class BenchPanel {
       this.elements.reason!.textContent = `Could not start: ${result.reason}`;
       return;
     }
-    this.store.rememberFinished(jobKey(order.id, this.cuts), measured.geometry);
+    // The line gets its own copy: the bench frees its shapes as the next cuts replace them.
+    const finished = measured.geometry.clone();
+    edgesOfPart(finished);
+    this.store.rememberFinished(jobKey(order.id, this.cuts), finished);
     const line = this.chosenLine;
     this.close();
     this.hooks.started(line);

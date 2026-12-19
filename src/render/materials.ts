@@ -34,7 +34,8 @@ physical('tote', { color: '#2c4c9c', roughness: 0.55, clearcoat: 0.2 });
 physical('glass_dark', { color: '#1d2530', roughness: 0.08, metalness: 0.2, envMapIntensity: 2.2 });
 physical('scan_light', { color: '#7fb4ff', emissive: '#8fc0ff', emissiveIntensity: 2.4, roughness: 0.3 });
 physical('wood', { color: '#b88a5a', roughness: 0.8 });
-physical('glass', { color: '#dfe9ee', roughness: 0.08, transmission: 0.9, thickness: 1, ior: 1.45, transparent: true, opacity: 0.55 });
+// Plain see-through glass: real transmission draws the whole scene a second time each frame.
+physical('glass', { color: '#dfe9ee', roughness: 0.08, transparent: true, opacity: 0.45 });
 physical('lamp_green', { color: '#2b8f5a', emissive: '#3dd68c', emissiveIntensity: 1.6, roughness: 0.3 });
 physical('lamp_amber', { color: '#a06a10', emissive: '#ffb020', emissiveIntensity: 1.6, roughness: 0.3 });
 physical('lamp_red', { color: '#8f2b2b', emissive: '#ff4a3d', emissiveIntensity: 1.6, roughness: 0.3 });
@@ -76,6 +77,11 @@ export function edgesOfPart(geometry: THREE.BufferGeometry): THREE.EdgesGeometry
     partEdges.set(geometry, edges);
   }
   return edges;
+}
+
+export function disposeEdgesOfPart(geometry: THREE.BufferGeometry): void {
+  partEdges.get(geometry)?.dispose();
+  partEdges.delete(geometry);
 }
 
 export function namedMaterial(name: string): THREE.Material | undefined {

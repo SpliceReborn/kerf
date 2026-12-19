@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { finishedPartScript, materials, problemsWith, productionStagePart, productionStageScripts, stationTimes, thinnestGap, type Cut } from './parts.ts';
+import { cutOutline, finishedPartScript, machiningOrder, materials, problemsWith, productionStagePart, productionStageScripts, stationTimes, thinnestGap, type Cut } from './parts.ts';
+import { containsPoint, gapBetween, overlaps } from './shapes.ts';
 import { blankWeight } from './orders.ts';
 import { firstOrder } from './state.ts';
 import { measurePart, runStages } from './sculta-node.test-helper.ts';
@@ -74,4 +75,32 @@ test('more pockets take the mill longer; drilling stays with the drill', () => {
   ]);
   assert.ok(two.mill > one.mill);
   assert.equal(one.drill, two.drill);
+});
+
+// thinnestGap skips pairs that are clearly apart; this compares it with measuring every pair.
+test('the thinnest gap is the same as when every pair of cuts is measured', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let design = 0; design < 40; design++) {
+    const cuts: Cut[] = [];
+    for (let i = 0; i < 4 + design % 12; i++) {
+      const x = (random() - 0.5) * 70;
+      const y = (random() - 0.5) * 40;
+      const kind = Math.floor(random() * 4);
+      if (kind === 0) cuts.push({ kind: 'hole', x, y, diameter: [6, 10, 16][Math.floor(random() * 3)]! });
+      else if (kind === 1) cuts.push({ kind: 'pocket', x, y, width: 8 + Math.round(random() * 12), height: 8 + Math.round(random() * 8) });
+      else if (kind === 2) cuts.push({ kind: 'slot', x1: x, y1: y, x2: x + 10, y2: y + 4, width: 8 });
+      else cuts.push({ kind: 'triangle', x, y, side: 20, flipped: random() < 0.5 });
+    }
+    const outlines = machiningOrder(order.blank, cuts).map(cutOutline);
+    let expected: number | null = null;
+    const consider = (distance: number) => {
+      if (distance > 1e-6 && (expected === null || distance < expected)) expected = distance;
+    };
+    outlines.forEach((outline, i) => {
+      if (outline.every((p) => containsPoint(order.blank.outline, p))) consider(gapBetween(outline, order.blank.outline).distance);
+      for (let j = i + 1; j < outlines.length; j++) if (!overlaps(outline, outlines[j]!)) consider(gapBetween(outline, outlines[j]!).distance);
+    });
+    assert.equal(thinnestGap(order.blank, cuts)?.distance ?? null, expected, `design ${design}`);
+  }
 });

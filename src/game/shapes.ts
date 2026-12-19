@@ -129,8 +129,32 @@ export function gapBetween(first: Polygon, second: Polygon): Gap {
   return best;
 }
 
+/** Shortest distance from a point to a polygon's outline, whether the point is inside or not. */
+export function distanceToOutline(point: Point, polygon: Polygon): number {
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    best = Math.min(best, distance(point, closestPointOnSegment(point, polygon[i]!, polygon[(i + 1) % polygon.length]!)));
+  }
+  return best;
+}
+
+/**
+ * A circle holding every point of a polygon. Two shapes are at least as far apart as their
+ * circles, so the point-by-point checks below can skip pairs that are clearly apart.
+ */
+export function enclosingCircle(polygon: Polygon): { centre: Point; radius: number } {
+  const box = bounds(polygon);
+  const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  let radius = 0;
+  for (const point of polygon) radius = Math.max(radius, distance(point, centre));
+  return { centre, radius };
+}
+
 /** True when the outlines cross or one shape lies inside the other. */
 export function overlaps(first: Polygon, second: Polygon): boolean {
+  const a = enclosingCircle(first);
+  const b = enclosingCircle(second);
+  if (distance(a.centre, b.centre) > a.radius + b.radius + 1e-6) return false;
   if (containsPoint(second, first[0]!) || containsPoint(first, second[0]!)) return true;
   return gapBetween(first, second).distance < 1e-6 || edgesCross(first, second);
 }

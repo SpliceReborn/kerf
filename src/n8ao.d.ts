@@ -12,6 +12,7 @@ declare module 'n8ao' {
       halfRes: boolean;
       screenSpaceRadius: boolean;
       gammaCorrection: boolean;
+      transparencyAware: boolean;
     };
     setQualityMode(mode: 'Performance' | 'Low' | 'Medium' | 'High' | 'Ultra'): void;
     setSize(width: number, height: number): void;

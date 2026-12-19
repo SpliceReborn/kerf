@@ -35,6 +35,7 @@ export const icons = {
   foreman: wrap('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M8 6h8"/>'),
   belt: wrap('<rect x="2" y="9" width="20" height="6" rx="3"/><path d="M7 12h10M14 10l2 2-2 2"/>'),
   material: wrap('<path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
+  help: wrap('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/>'),
   restart: wrap('<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>'),
 };
 

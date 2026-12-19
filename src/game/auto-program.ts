@@ -1,7 +1,7 @@
 // A plain programmer: fills the blank with a grid of drilled holes that keep every wall at the
 // minimum. The order generator uses it to cap what an order asks for, and the tests use it to
 // prove each order can be met with the tools on hand.
-import { area, bounds, circle, containsPoint, gapBetween, overlaps } from './shapes.ts';
+import { area, bounds, circle, containsPoint, distanceToOutline, enclosingCircle, gapBetween, overlaps } from './shapes.ts';
 import { boltRing, cutOutline, type Blank, type Cut } from './parts.ts';
 
 export function gridOfHoles(blank: Blank, minimumWall: number, diameter: number, spare = 0.6): Cut[] {
@@ -13,8 +13,13 @@ export function gridOfHoles(blank: Blank, minimumWall: number, diameter: number,
     for (let x = box.minX + pitch / 2; x < box.maxX; x += pitch) {
       const cut: Cut = { kind: 'hole', x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2, diameter };
       const outline = cutOutline(cut);
-      if (!outline.every((p) => containsPoint(blank.outline, p))) continue;
-      if (gapBetween(outline, blank.outline).distance < minimumWall + spare) continue;
+      // The point-by-point checks run only near the edge; further in, the hole's enclosing
+      // circle settles them.
+      const { centre, radius } = enclosingCircle(outline);
+      const toEdge = distanceToOutline(centre, blank.outline);
+      const inside = (toEdge > radius && containsPoint(blank.outline, centre)) || outline.every((p) => containsPoint(blank.outline, p));
+      if (!inside) continue;
+      if (toEdge - radius < minimumWall + spare && gapBetween(outline, blank.outline).distance < minimumWall + spare) continue;
       if (rings.some((ring) => overlaps(outline, ring))) continue;
       cuts.push(cut);
     }

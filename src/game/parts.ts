@@ -5,6 +5,8 @@ import {
   bounds,
   circle,
   containsPoint,
+  distanceToOutline,
+  enclosingCircle,
   gapBetween,
   overlaps,
   roundedRectangle,
@@ -190,14 +192,21 @@ export function problemsWith(blank: Blank, cuts: Cut[], minimumWall: number): Cu
  */
 export function thinnestGap(blank: Blank, cuts: Cut[]): Gap | null {
   const outlines = machiningOrder(blank, cuts).map(cutOutline);
+  const circles = outlines.map(enclosingCircle);
   let best: Gap | null = null;
   const consider = (gap: Gap) => {
     if (gap.distance > 1e-6 && (!best || gap.distance < best.distance)) best = gap;
   };
+  // A pair that cannot come closer than the best gap so far is skipped without measuring it.
+  const cannotBeat = (nearest: number) => best !== null && nearest >= best.distance;
   outlines.forEach((outline, i) => {
-    const inside = outline.every((p) => containsPoint(blank.outline, p));
-    if (inside) consider(gapBetween(outline, blank.outline));
+    const { centre, radius } = circles[i]!;
+    const toEdge = distanceToOutline(centre, blank.outline);
+    const inside = (toEdge > radius && containsPoint(blank.outline, centre)) || outline.every((p) => containsPoint(blank.outline, p));
+    if (inside && !cannotBeat(toEdge - radius)) consider(gapBetween(outline, blank.outline));
     for (let j = i + 1; j < outlines.length; j++) {
+      const other = circles[j]!;
+      if (cannotBeat(Math.hypot(centre.x - other.centre.x, centre.y - other.centre.y) - radius - other.radius)) continue;
       if (!overlaps(outline, outlines[j]!)) consider(gapBetween(outline, outlines[j]!));
     }
   });

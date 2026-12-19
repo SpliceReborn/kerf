@@ -16,7 +16,9 @@ test('A first visit builds the factory and offers one order to start with', { ta
     const board = page.getByRole('region', { name: 'Orders' });
     await expect(board.getByRole('button', { name: /^Order from/ })).toHaveCount(1);
     await expect(board.getByRole('button', { name: 'Order from Halden Aero: 8 plates' })).toBeVisible();
-    await expect(page.getByText('Start here: open this order')).toBeVisible();
+    const tour = page.getByRole('region', { name: 'Tour' });
+    await expect(tour.getByText('Step 1 of 8', { exact: true })).toBeVisible();
+    await expect(tour.getByRole('heading', { name: 'Welcome to Kerf' })).toBeVisible();
     await expect(page.getByText(/\d+ models, \d+ parts, [\d,]+ triangles: built by Sculta in your browser/)).toBeVisible();
   });
 });

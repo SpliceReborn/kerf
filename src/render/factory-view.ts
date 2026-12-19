@@ -23,6 +23,7 @@ export class FactoryView {
   private reveals: Reveal[] = [];
   private revealClock = 0;
   private stage: Stage;
+  private activeKeys = '';
 
   constructor(stage: Stage, library: ModelLibrary) {
     this.stage = stage;
@@ -63,13 +64,21 @@ export class FactoryView {
   sync(state: GameState, seconds: number, realSeconds: number): void {
     this.playReveal(realSeconds);
     beltTexture.offset.x -= (currentBeltSpeed(state) / 4) * seconds;
+    const keys = new Set<string>();
     for (const view of this.lines) {
       const line = state.lines.find((l) => l.index === view.index) ?? null;
       view.showGhost = view.index === state.lines.length;
       const job = line?.job;
       const key = job ? jobKey(job.order.id, job.cuts) : '';
+      if (job) keys.add(key);
       const stages = job ? this.store.stagesFor(key, job.order.blank, job.cuts) : null;
       view.update(line, state.time, seconds, stages, job ? this.store.finishedFor(key) : undefined);
+    }
+    // After the lines have let go of finished jobs, their shapes can be freed.
+    const activeKeys = [...keys].join('|');
+    if (activeKeys !== this.activeKeys) {
+      this.activeKeys = activeKeys;
+      this.store.keepOnly(keys);
     }
     this.effects.update(realSeconds);
   }

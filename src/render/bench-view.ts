@@ -3,12 +3,30 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createStudioEnvironment } from './studio-environment.ts';
-import { edgesOfPart, palette, partEdgeMaterial, stockMaterials } from './materials.ts';
+import { disposeEdgesOfPart, edgesOfPart, palette, partEdgeMaterial, stockMaterials } from './materials.ts';
 import type { Blank, MaterialName } from '../game/parts.ts';
 import { bounds, circle, type Gap, type Point, type Polygon } from '../game/shapes.ts';
 
 const inkColour = new THREE.Color('#2c4c9c');
 const warningColour = new THREE.Color('#d6402b');
+
+// Made once and shared: the guides change on every pointer move, their materials never do.
+const boltRingMaterial = new THREE.LineDashedMaterial({ color: inkColour, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.8, depthTest: false });
+const ghostMaterials = {
+  allowed: new THREE.LineBasicMaterial({ color: inkColour, depthTest: false, transparent: true }),
+  refused: new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true }),
+};
+const thinWallLineMaterial = new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true });
+const thinWallDotMaterial = new THREE.MeshBasicMaterial({ color: warningColour, depthTest: false });
+const thinWallDot = new THREE.CircleGeometry(0.7, 16);
+
+/** Empties a group and frees its shapes; the materials above are shared and stay. */
+function clearGroup(group: THREE.Group): void {
+  for (const child of group.children) {
+    if (child instanceof THREE.Line && child.geometry) child.geometry.dispose();
+  }
+  group.clear();
+}
 
 function paperTexture(): THREE.CanvasTexture {
   const size = 512;
@@ -133,10 +151,9 @@ export class BenchView {
   showBlank(blank: Blank, minimumWall: number): void {
     this.thickness = blank.thickness;
     this.setMaterial(blank.material);
-    this.guides.clear();
-    const dashed = new THREE.LineDashedMaterial({ color: inkColour, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.8, depthTest: false });
+    clearGroup(this.guides);
     for (const hole of blank.boltHoles) {
-      this.guides.add(outlineObject(circle({ x: hole.x, y: hole.y }, hole.diameter / 2 + minimumWall, 48), blank.thickness + 0.05, dashed));
+      this.guides.add(outlineObject(circle({ x: hole.x, y: hole.y }, hole.diameter / 2 + minimumWall, 48), blank.thickness + 0.05, boltRingMaterial));
     }
     const box = bounds(blank.outline);
     const size = Math.max(box.maxX - box.minX, (box.maxY - box.minY) * 1.4);
@@ -151,9 +168,15 @@ export class BenchView {
     this.part.material = stockMaterials[material];
   }
 
+  /** Shows a new shape from Sculta and frees the one before: the bench owns every shape it shows. */
   setShape(geometry: THREE.BufferGeometry): void {
+    const previous = this.part.geometry;
     this.part.geometry = geometry;
     this.edges.geometry = edgesOfPart(geometry);
+    if (previous !== geometry) {
+      disposeEdgesOfPart(previous);
+      previous.dispose();
+    }
   }
 
   shape(): THREE.BufferGeometry | null {
@@ -162,30 +185,29 @@ export class BenchView {
 
   /** The tool's outline under the pointer: ink when it can cut there, red when it cannot. */
   showGhost(outlines: Polygon[], allowed: boolean): void {
-    this.ghost.clear();
-    const material = new THREE.LineBasicMaterial({ color: allowed ? inkColour : warningColour, depthTest: false, transparent: true });
+    clearGroup(this.ghost);
+    const material = allowed ? ghostMaterials.allowed : ghostMaterials.refused;
     for (const outline of outlines) this.ghost.add(outlineObject(outline, this.thickness + 0.1, material));
   }
 
   clearGhost(): void {
-    this.ghost.clear();
+    clearGroup(this.ghost);
   }
 
   /** A red dimension line across the thinnest wall, with end ticks. */
   showThinWall(gap: Gap | null, label: string): void {
-    this.marker.clear();
+    clearGroup(this.marker);
     this.markerMidpoint = null;
     this.markerLabel = null;
     if (!gap) return;
     const height = this.thickness + 0.15;
     const from = new THREE.Vector3(gap.from.x, height, -gap.from.y);
     const to = new THREE.Vector3(gap.to.x, height, -gap.to.y);
-    const material = new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true });
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), material);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), thinWallLineMaterial);
     line.renderOrder = 11;
     this.marker.add(line);
     for (const end of [from, to]) {
-      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.7, 16), new THREE.MeshBasicMaterial({ color: warningColour, depthTest: false }));
+      const dot = new THREE.Mesh(thinWallDot, thinWallDotMaterial);
       dot.rotation.x = -Math.PI / 2;
       dot.position.copy(end);
       dot.renderOrder = 12;
@@ -212,6 +234,37 @@ export class BenchView {
     const projected = new THREE.Vector3(point.x, this.thickness, -point.y).project(this.camera);
     const rect = this.canvas.getBoundingClientRect();
     return { x: rect.left + ((projected.x + 1) / 2) * rect.width, y: rect.top + ((1 - projected.y) / 2) * rect.height };
+  }
+
+  graphicsMemory(): { geometries: number; textures: number } {
+    return { ...this.renderer.info.memory };
+  }
+
+  /** Prepares the bench's shaders while the game loads, so the first opening does not stall. */
+  async prepareShaders(): Promise<void> {
+    const box = new THREE.BoxGeometry(10, 2, 10);
+    const outline = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
+    const stand = new THREE.Mesh(box, this.part.material);
+    stand.castShadow = stand.receiveShadow = true;
+    const samples = [
+      stand,
+      new THREE.LineSegments(edgesOfPart(box), partEdgeMaterial),
+      new THREE.LineLoop(outline, boltRingMaterial),
+      new THREE.LineLoop(outline, ghostMaterials.allowed),
+      new THREE.Line(outline, thinWallLineMaterial),
+      new THREE.Mesh(thinWallDot, thinWallDotMaterial),
+    ];
+    this.scene.add(...samples);
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+      // One hidden frame as well: the shadow pass has shaders of its own.
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      this.scene.remove(...samples);
+      disposeEdgesOfPart(box);
+      box.dispose();
+      outline.dispose();
+    }
   }
 
   start(): void {

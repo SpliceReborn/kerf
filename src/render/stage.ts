@@ -35,6 +35,11 @@ function makePaperTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
   return texture;
 }
 
+/** Device pixels drawn per frame at most: a full-screen window on a 15-inch Retina laptop. */
+const pixelBudget = 1440 * 900 * 4;
+/** Frames slower than this (under 40 a second) for four seconds running lower the quality. */
+const slowFrameSeconds = 1 / 40;
+
 export interface Stage {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
@@ -47,11 +52,16 @@ export interface Stage {
   frame(center: THREE.Vector3, radius: number, instant?: boolean): void;
   /** True while something covers the whole floor: the game still runs, nothing is drawn. */
   hidden: boolean;
+  /** Prepares the shaders of everything in the scene, shown or not, so none stalls a frame later. */
+  prepareShaders(): Promise<void>;
+  /** How finely the floor is drawn now: it steps down on a slow machine. */
+  quality(): { pixelRatio: number; ambientOcclusion: boolean };
 }
 
 export function createStage(container: HTMLElement): Stage {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // No antialias: every frame goes through the composer's own targets, so the canvas's
+  // multisampling would only cost time.
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -111,8 +121,8 @@ export function createStage(container: HTMLElement): Stage {
   shadowCatcher.receiveShadow = true;
   scene.add(shadowCatcher);
 
+  // N8AOPass draws the scene itself, so there is no RenderPass before it.
   const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
   const occlusion = new N8AOPass(scene, camera, 1, 1);
   occlusion.configuration.aoRadius = 40;
   occlusion.configuration.distanceFalloff = 1.2;
@@ -120,15 +130,26 @@ export function createStage(container: HTMLElement): Stage {
   occlusion.configuration.color = palette.shadow.clone();
   // OutputPass applies the sRGB conversion; doing it here too washes the colours out.
   occlusion.configuration.gammaCorrection = false;
-  occlusion.setQualityMode('Medium');
+  // Half resolution at Low quality looks the same at this camera distance and costs a third.
+  occlusion.setQualityMode('Low');
+  occlusion.configuration.halfRes = true;
+  // The shadow catcher is a transparent plane over the whole floor; letting N8AO treat it as
+  // transparent draws it a second time every frame for no visible difference.
+  occlusion.configuration.transparencyAware = false;
   composer.addPass(occlusion);
   composer.addPass(new OutputPass());
 
   const onFrame = new Set<(seconds: number) => void>();
 
+  let budget = pixelBudget;
+
   function resize(): void {
     const width = container.clientWidth;
     const height = container.clientHeight;
+    // A big window or a slow machine draws fewer pixels per CSS pixel, never fewer than one.
+    const pixelRatio = Math.min(window.devicePixelRatio, 2, Math.max(1, Math.sqrt(budget / Math.max(1, width * height))));
+    renderer.setPixelRatio(pixelRatio);
+    composer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     composer.setSize(width, height);
     camera.aspect = width / height;
@@ -136,6 +157,72 @@ export function createStage(container: HTMLElement): Stage {
   }
   new ResizeObserver(resize).observe(container);
   resize();
+
+  // Steps down when frames stay slow: first fewer pixels, then no ambient occlusion. A step
+  // that does not speed frames up is undone and not tried again: something else is holding them
+  // back, such as a power-saving mode that caps a page at 30 a second. It never steps back up,
+  // so the picture does not keep changing on a machine near the limit.
+  const recentFrames: number[] = [];
+  let watchStarted = performance.now();
+  let watching = true;
+  let fewerPixelsHelps = true;
+  let slowWindows = 0;
+  let lastStep: { medianBefore: number; undo(): void } | null = null;
+  function restartFrameWatch(): void {
+    recentFrames.length = 0;
+    watchStarted = performance.now();
+  }
+  function watchFrameTime(seconds: number): void {
+    if (!watching) return;
+    recentFrames.push(seconds);
+    // Judged every two seconds of real time, on the middle frame, so one long frame decides
+    // nothing and a very slow machine is not kept waiting.
+    if (performance.now() - watchStarted < 2000 || recentFrames.length < 3) return;
+    const median = recentFrames.sort((a, b) => a - b)[Math.floor(recentFrames.length / 2)]!;
+    restartFrameWatch();
+    if (lastStep) {
+      const step = lastStep;
+      lastStep = null;
+      if (median > step.medianBefore * 0.85) {
+        step.undo();
+        return;
+      }
+    }
+    slowWindows = median > slowFrameSeconds ? slowWindows + 1 : 0;
+    if (slowWindows < 2) return;
+    slowWindows = 0;
+    stepDown(median);
+  }
+  function stepDown(medianBefore: number): void {
+    if (fewerPixelsHelps && renderer.getPixelRatio() > 1) {
+      const previousBudget = budget;
+      // From the pixels drawn now, not the budget, so each step shows on a small screen too.
+      budget = (renderer.getPixelRatio() * 0.8) ** 2 * container.clientWidth * container.clientHeight;
+      resize();
+      lastStep = {
+        medianBefore,
+        undo: () => {
+          budget = previousBudget;
+          resize();
+          fewerPixelsHelps = false;
+        },
+      };
+    } else if (composer.passes.includes(occlusion)) {
+      const plainPass = new RenderPass(scene, camera);
+      composer.removePass(occlusion);
+      composer.insertPass(plainPass, 0);
+      lastStep = {
+        medianBefore,
+        undo: () => {
+          composer.removePass(plainPass);
+          composer.insertPass(occlusion, 0);
+          watching = false;
+        },
+      };
+    } else {
+      watching = false;
+    }
+  }
 
   let framing: { center: THREE.Vector3; position: THREE.Vector3 } | null = null;
 
@@ -161,10 +248,35 @@ export function createStage(container: HTMLElement): Stage {
     controls.maxDistance = Math.max(3800, fit * 1.6);
   }
 
-  const stage: Stage = { renderer, scene, camera, controls, sun, onFrame, frame, hidden: false };
+  async function prepareShaders(): Promise<void> {
+    // The renderer only prepares what is visible: show everything for the moment it takes,
+    // and draw nothing meanwhile.
+    const wasHidden = stage.hidden;
+    stage.hidden = true;
+    const hidden: THREE.Object3D[] = [];
+    scene.traverse((object) => {
+      if (!object.visible) {
+        hidden.push(object);
+        object.visible = true;
+      }
+    });
+    try {
+      await renderer.compileAsync(scene, camera);
+      // One frame as well, still behind the intro: the shadow pass has shaders of its own.
+      composer.render();
+    } finally {
+      for (const object of hidden) object.visible = false;
+      stage.hidden = wasHidden;
+    }
+  }
+
+  const quality = () => ({ pixelRatio: renderer.getPixelRatio(), ambientOcclusion: composer.passes.includes(occlusion) });
+  const stage: Stage = { renderer, scene, camera, controls, sun, onFrame, frame, hidden: false, prepareShaders, quality };
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const seconds = Math.min(clock.getDelta(), 0.1);
+    if (stage.hidden) restartFrameWatch();
+    else watchFrameTime(seconds);
     if (framing) {
       camera.position.lerp(framing.position, 1 - Math.pow(0.002, seconds));
       controls.target.lerp(framing.center, 1 - Math.pow(0.002, seconds));

@@ -9,6 +9,7 @@ import { element, svg } from './dom.ts';
 import { icons, upgradeIcon } from './icons.ts';
 import { duration, grams, millimetres, money } from './format.ts';
 import { partDrawing } from './drawings.ts';
+import { tourIsRunning } from './tour.ts';
 
 export type Speed = 0 | 1 | 2 | 4;
 
@@ -17,6 +18,8 @@ export interface FloorHooks {
   speedChanged(speed: Speed): void;
   bought(purchase: Purchase): void;
   restart(): void;
+  showTour(): void;
+  shopOpened(): void;
 }
 
 const tierName = (tier: number) => ['', 'Mk I', 'Mk II', 'Mk III'][tier] ?? '';
@@ -40,7 +43,7 @@ export class FloorInterface {
   private levelBar = element('span', { class: 'level-fill' });
   private board = element('ol', { class: 'board-cards' });
   private shop = element('aside', { class: 'shop', 'aria-label': 'Shop', hidden: true });
-  private shopButton = element('button', { type: 'button', class: 'shop-button', 'aria-expanded': 'false' });
+  readonly shopButton = element('button', { type: 'button', class: 'shop-button', 'aria-expanded': 'false' });
   private speedButtons = new Map<Speed, HTMLButtonElement>();
   private labels = element('div', { class: 'line-labels' });
   private toasts = element('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
@@ -48,6 +51,14 @@ export class FloorInterface {
   private boardKey = '';
   private shopKey = '';
   private labelKey = '';
+  /** Writes the changing text of each line label: counts, time left, shipping. */
+  private labelUpdates: Array<() => void> = [];
+  private expiryBars = new Map<string, HTMLElement>();
+  private orderCards = new Map<string, HTMLElement>();
+  /** Parts of the floor the tour points at or sits beside. */
+  readonly controls: HTMLElement;
+  readonly speeds: HTMLElement;
+  readonly boardSection: HTMLElement;
   private seenDeliveries = 0;
   private lastLevel = 1;
   credit = element('p', { class: 'credit' });
@@ -88,18 +99,23 @@ export class FloorInterface {
       this.speedButtons.set(speed, button);
       speeds.append(button);
     }
-    this.shopButton.append(svg(icons.shop), document.createTextNode('Shop'));
+    this.shopButton.append(svg(icons.shop), element('span', { class: 'shop-word' }, 'Shop'));
     this.shopButton.addEventListener('click', () => this.toggleShop());
     const menu = element('button', { type: 'button', class: 'icon-button restart', 'aria-label': 'Start a new shop', title: 'Start a new shop' });
     menu.append(svg(icons.restart));
     menu.addEventListener('click', () => {
       if (confirm('Start a new shop? This shop and its cash are lost.')) hooks.restart();
     });
-    const controls = element('div', { class: 'controls' }, speeds, this.shopButton, menu);
+    const showTour = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Show the tour', title: 'Show the tour' });
+    showTour.append(svg(icons.help));
+    showTour.addEventListener('click', () => hooks.showTour());
+    this.speeds = speeds;
+    this.controls = element('div', { class: 'controls' }, speeds, this.shopButton, showTour, menu);
 
     this.coachTip = element('span', { class: 'coach-tip', hidden: true }, 'Start here: open this order');
     const boardSection = element('section', { class: 'board', 'aria-labelledby': 'board-title' }, element('h2', { id: 'board-title' }, 'Orders', this.coachTip), this.board);
-    this.root.append(this.labels, this.floaters, hud, controls, boardSection, this.shop, this.toasts, this.credit);
+    this.boardSection = boardSection;
+    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.toasts, this.credit);
   }
 
   setState(state: GameState): void {
@@ -118,6 +134,12 @@ export class FloorInterface {
     this.shop.hidden = !show;
     this.shopButton.setAttribute('aria-expanded', String(show));
     this.shopKey = '';
+    if (show) this.hooks.shopOpened();
+  }
+
+  /** The card on the board for an order, for the tour to point at. */
+  orderCard(orderId: string): HTMLElement | null {
+    return this.orderCards.get(orderId) ?? null;
   }
 
   /** Text and lists: called a few times a second. */
@@ -140,27 +162,40 @@ export class FloorInterface {
     }
   }
 
-  private refreshBoard(): void {
+  private coaching(): boolean {
     const state = this.state;
-    const key = JSON.stringify([state.board.map((o) => [o.id, state.drafts[o.id]?.length ?? 0, Math.floor((o.expiresAt - state.time) / 15)]), state.coached]);
-    if (key === this.boardKey) return;
-    this.boardKey = key;
-    this.coachTip.hidden = !(state.completedOrders === 0 && state.board.some((o) => o.id === 'order-first'));
-    if (state.board.length === 0) {
-      this.board.replaceChildren(element('li', { class: 'board-empty' }, 'New orders arrive every half minute'));
-      return;
-    }
-    this.board.replaceChildren(...state.board.map((order) => element('li', {}, this.orderCard(order))));
+    return state.completedOrders === 0 && state.board.some((o) => o.id === 'order-first') && !tourIsRunning(state);
   }
 
-  private orderCard(order: Order): HTMLButtonElement {
+  private refreshBoard(): void {
+    const state = this.state;
+    // Cards are rebuilt only when the orders change, so a click never lands on a card being
+    // replaced; the time left on the board is updated in place.
+    const key = JSON.stringify([state.board.map((o) => [o.id, state.drafts[o.id]?.length ?? 0]), state.coached, state.completedOrders === 0]);
+    if (key !== this.boardKey) {
+      this.boardKey = key;
+      // The tip is for a new shop without the tour, which points at the order itself.
+      this.coachTip.hidden = !this.coaching();
+      this.expiryBars.clear();
+      this.orderCards.clear();
+      if (state.board.length === 0) this.board.replaceChildren(element('li', { class: 'board-empty' }, 'New orders arrive every half minute'));
+      else this.board.replaceChildren(...state.board.map((order) => element('li', {}, this.buildOrderCard(order))));
+    }
+    for (const order of state.board) {
+      const bar = this.expiryBars.get(order.id);
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, ((order.expiresAt - state.time) / 360) * 100))}%`;
+    }
+  }
+
+  private buildOrderCard(order: Order): HTMLButtonElement {
     const client = clients[order.clientIndex]!;
     const draft = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
     const card = element('button', {
       type: 'button',
-      class: `order-card${order.id === 'order-first' && this.state.completedOrders === 0 ? ' coach' : ''}`,
+      class: `order-card${order.id === 'order-first' && this.coaching() ? ' coach' : ''}`,
       'aria-label': `Order from ${client.name}: ${order.quantity} ${order.shape}s`,
     });
+    this.orderCards.set(order.id, card);
     const monogram = element('span', { class: 'monogram small', style: `background:${client.colour}`, 'aria-hidden': 'true' }, monogramOf(client.name));
     const head = element(
       'span',
@@ -188,7 +223,8 @@ export class FloorInterface {
       element('span', {}, `${materials[order.blank.material].label} ${order.blank.thickness} mm`),
       element('span', { class: 'card-due' }, svg(icons.clock), duration(order.allowedSeconds)),
     );
-    const expiry = leftOnBoard < 1e9 ? element('span', { class: 'card-expiry', style: `width:${Math.max(0, Math.min(100, (leftOnBoard / 360) * 100))}%`, 'aria-hidden': 'true' }) : null;
+    const expiry = leftOnBoard < 1e9 ? element('span', { class: 'card-expiry', 'aria-hidden': 'true' }) : null;
+    if (expiry) this.expiryBars.set(order.id, expiry);
     card.append(head, drawing, cells, foot);
     if (expiry) card.append(expiry);
     if (draft.length && !order.repeatCuts) card.append(element('span', { class: 'badge draft' }, 'Draft'));
@@ -277,15 +313,14 @@ export class FloorInterface {
   /** Labels pinned to lines: what each line is making, or what it costs to build. */
   placeLabels(): void {
     const state = this.state;
-    const key = JSON.stringify([
-      state.lines.map((l) => [l.index, l.hasMill, l.job?.order.id, l.job?.packed, l.job?.shipsAt !== undefined, Math.floor(Math.max(0, (l.job?.dueAt ?? 0) - state.time) / 5)]),
-      level(state),
-      Math.floor(state.cash / 50),
-    ]);
+    // Rebuilt only when what the labels offer changes; counts and times are written in place.
+    const key = JSON.stringify([state.lines.map((l) => [l.index, l.hasMill, l.job?.order.id]), level(state)]);
     if (key !== this.labelKey) {
       this.labelKey = key;
+      this.labelUpdates = [];
       this.labels.replaceChildren(...this.buildLabels());
     }
+    for (const update of this.labelUpdates) update();
     for (const label of this.labels.children as HTMLCollectionOf<HTMLElement>) {
       const line = Number(label.dataset.line);
       const station = Number(label.dataset.station);
@@ -305,13 +340,22 @@ export class FloorInterface {
       const label = element('div', { class: `line-label${job ? ' busy' : ''}`, 'data-line': line.index, 'data-station': 0, 'data-height': 150 });
       if (job) {
         const client = clients[job.order.clientIndex]!;
-        const left = job.dueAt - state.time;
-        label.append(
-          element('span', { class: 'monogram small', style: `background:${client.colour}` }, monogramOf(client.name)),
-          element('span', { class: 'line-progress' }, element('b', {}, `${job.packed}/${job.order.quantity}`), element('small', {}, job.shipsAt !== undefined ? 'Shipping' : left >= 0 ? `due ${duration(left)}` : 'late')),
-        );
-        label.classList.toggle('late', left < 0 && job.shipsAt === undefined);
-        label.setAttribute('aria-label', `Line ${line.index + 1}: ${job.packed} of ${job.order.quantity} packed`);
+        const count = element('b');
+        const status = element('small');
+        label.append(element('span', { class: 'monogram small', style: `background:${client.colour}` }, monogramOf(client.name)), element('span', { class: 'line-progress' }, count, status));
+        const setText = (node: HTMLElement, text: string) => {
+          if (node.textContent !== text) node.textContent = text;
+        };
+        const update = () => {
+          const left = job.dueAt - this.state.time;
+          setText(count, `${job.packed}/${job.order.quantity}`);
+          setText(status, job.shipsAt !== undefined ? 'Shipping' : left >= 0 ? `due ${duration(left)}` : 'late');
+          label.classList.toggle('late', left < 0 && job.shipsAt === undefined);
+          const description = `Line ${line.index + 1}: ${job.packed} of ${job.order.quantity} packed`;
+          if (label.getAttribute('aria-label') !== description) label.setAttribute('aria-label', description);
+        };
+        update();
+        this.labelUpdates.push(update);
       } else {
         label.append(element('b', {}, `Line ${line.index + 1}`), element('small', {}, 'Idle: pick an order'));
       }
