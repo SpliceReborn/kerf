@@ -352,13 +352,14 @@ svg { flex: none; }
   .speeds .speed { width: 28px; }
   .shop-button { padding: 0 8px; }
   /* Only the bag on a phone, to make room for "Settings"; screen readers still hear "Shop". */
-  .shop-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .shop-word, .level-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .settings { top: 52px; right: 8px; }
   .board { left: 8px; right: 8px; bottom: 8px; max-width: none; padding: 8px; }
   .order-card { width: 168px; flex: none; }
   .card-drawing { height: 64px; }
   .credit { top: 60px; left: 10px; font-size: 9.5px; max-width: 220px; }
-  .toasts { top: 60px; }
+  /* Below the credit line, which the messages used to cover. */
+  .toasts { top: 104px; }
   .shop { top: 8px; right: 8px; bottom: 8px; }
   .bench { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; }
   .bench-side { border-left: 0; border-top: 1px solid var(--rule); }
@@ -386,6 +387,12 @@ svg { flex: none; }
   .tour[data-dock='bench'] { position: static; transform: none; width: auto; margin: 10px 12px; scroll-margin-bottom: 200px; }
   .tour-title { font-size: 15px; }
   .tour-text { font-size: 13px; line-height: 1.35; }
+}
+/* Small phones: the cash panel and the controls share 360 px. */
+@media (max-width: 380px) {
+  .hud > * { padding: 6px 8px; }
+  .cash-value { font-size: 17px; }
+  .level { padding-right: 8px !important; gap: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

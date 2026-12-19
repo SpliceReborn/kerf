@@ -3,7 +3,8 @@
 The machine-shop game at kerf.darrenseet.com (local for now): opening, the design bench,
 production and payment, the shop, the guided tour, and sound and settings. Darren delegated the
 design on 19 Dec 2026, so these scenarios record KAI's design decisions. Darren reviewed
-section 5 on 20 Dec 2026 (5.7 changed after that); sections 1 to 4 and 6 are not reviewed yet.
+section 5 on 20 Dec 2026 (5.7 changed and 5.8 was added after that); sections 1 to 4 and 6 are
+not reviewed yet.
 The specs in this folder automate them.
 
 - **Project:** Kerf
@@ -158,6 +159,26 @@ The specs in this folder automate them.
 
 - The hint says "Needs a mill on a line", and "Drill 10 mm" stays the chosen tool
 
+### 2.6 Opening the bench starts with the 10 mm drill and mirroring off
+
+- **Source:** KAI's proposal, 20 Dec 2026 (mirroring left on from an earlier order doubled every
+  cut on the next one without the player asking)
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Mirror left to right", then "Drill 6 mm".
+   - Expected: both are shown as chosen
+2. Click "Close the bench", then click the Halden Aero order again.
+
+**Expected**
+
+- "Drill 10 mm" is the chosen tool, and "Mirror left to right" and "Mirror top to bottom" are
+  off
+
 ## 3. Production and payment
 
 - **Related to:** Making an order
@@ -233,7 +254,8 @@ The specs in this folder automate them.
 The tour has eight steps. Each card shows "Step n of 8", a title, a line or two of text and
 "Skip tour". It rings one thing on screen and never stops the player clicking anything else.
 Steps 2, 3, 4, 6 and 8 move on when the player does what they ask; steps 1, 5 and 7 have a
-button. Where the player is decides the step, not a counter, so going back (closing the bench,
+button. Step 6 points at the "Make" button only while it can be clicked: until then the tour
+stays on step 5 and says what to fix (5.8). Where the player is decides the step, not a counter, so going back (closing the bench,
 undoing every cut) takes the tour back too.
 
 ### 5.1 A first visit is walked from the welcome to the bench
@@ -386,6 +408,37 @@ undoing every cut) takes the tour back too.
 
 - The card shows "Step 1 of 8" and "Welcome to Kerf", and the tip "Start here: open this
   order" is hidden while the tour runs
+
+### 5.8 A wall that is too thin keeps the tour on step 5 until it is fixed
+
+- **Source:** KAI's decision, 20 Dec 2026, on the point left open on 20 Dec 2026: before, the
+  tour reached step 6 and ringed "Make 8 on Line 1" while it was greyed out
+- **Starting state:** a new shop, the tour at step 3 (as in 5.1)
+- **Writes data:** No
+- **Automated:** `tour.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. With "Drill 10 mm" chosen, click the plate 6 mm left of centre, 6 mm right of centre, and
+   14 mm above centre.
+   - Expected: the weight is under 68 g, "Thinnest wall" shows "2.2 mm" and "Make 8 on Line 1"
+     is disabled
+   - Expected: the card shows "Step 5 of 8", "Keep the walls strong" and "The red line marks a
+     wall thinner than 3 mm, and the client refuses that. Choose “Erase”, click a hole next to
+     the red line, then drill it further away.", with no "Next" button, and the wall gauge is
+     ringed
+2. Click "Erase", then click the plate 6 mm right of centre.
+   - Expected: the hole is gone and the card shows "Step 4 of 8" and "Get under the limit"
+3. Click "Drill 10 mm", then click the plate 17 mm right of centre.
+   - Expected: the card shows "Step 5 of 8", "Keep the walls strong" and "Holes too close
+     together leave a thin wall, and the client refuses it. Keep the thinnest wall at 3 mm or
+     more.", with the button "Next"
+4. Click "Next".
+
+**Expected**
+
+- The card shows "Step 6 of 8" and "Send it to the line", and "Make 8 on Line 1" is enabled
 
 ## 6. Sound and settings
 

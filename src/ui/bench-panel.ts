@@ -101,6 +101,8 @@ export class BenchPanel {
   /** How the last measurement stood, so a chime marks the cut that changes it. Null before the first. */
   private wasOverLimit: boolean | null = null;
   private wasTooThin: boolean | null = null;
+  /** Why "Make" is greyed out, as of the last measurement; null when it can be clicked. */
+  private makeBlocked: { thinWall: boolean; reason: string } | null = null;
   private toolElements = new Map<ToolButton, HTMLButtonElement>();
 
   constructor(state: GameState, store: PartGeometryStore, hooks: BenchHooks) {
@@ -145,7 +147,9 @@ export class BenchPanel {
       weight: shown?.weight ?? null,
       makeLabel: ui.make!.textContent ?? '',
       weightGauge: ui.weightGauge!,
+      wallGauge: ui.wallGauge!,
       makeButton: ui.make!,
+      blocked: this.makeBlocked,
       dock: (phone) => (phone ? ui.tourSlot! : ui.stageArea!),
     };
   }
@@ -199,6 +203,7 @@ export class BenchPanel {
     ui.wallValue = element('output', { class: 'gauge-value', 'aria-label': 'Thinnest wall' });
     ui.wallNote = element('p', { class: 'gauge-note' });
     const wall = element('section', { class: 'gauge', 'aria-label': 'Wall gauge' }, element('h3', {}, 'Thinnest wall'), ui.wallValue, ui.wallNote);
+    ui.wallGauge = wall;
     ui.timeValue = element('output', { class: 'gauge-value', 'aria-label': 'Time per part' });
     ui.timeChart = element('div', { class: 'time-chart', 'aria-hidden': 'true' });
     for (const label of stationLabels) {
@@ -287,6 +292,9 @@ export class BenchPanel {
     this.history = [];
     this.measured = null;
     this.wasOverLimit = this.wasTooThin = null;
+    this.makeBlocked = null;
+    // Every order starts the same way: mirroring left on from the last one would double each cut unasked.
+    this.mirrorX = this.mirrorY = false;
     this.chosenLine = null;
     this.cuts = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
     this.root.hidden = false;
@@ -790,6 +798,8 @@ export class BenchPanel {
     }
     if (this.state.cash < stock) reasons.push(`Stock costs ${money(stock)}; you have ${money(this.state.cash)}`);
     (ui.make as HTMLButtonElement).disabled = reasons.length > 0;
+    // Kept through the moment of measuring, so the tour does not flick between cards.
+    if (fresh) this.makeBlocked = reasons.length > 0 ? { thinWall: thin && pieces === 1, reason: reasons.join('. ') } : null;
     ui.make!.textContent = this.chosenLine === null ? `Make ${order.quantity}` : `Make ${order.quantity} on Line ${this.chosenLine + 1}`;
     ui.reason!.textContent = reasons.join('. ');
     ui.reason!.classList.toggle('shop-link', reasons.some((r) => r.includes('shop')));

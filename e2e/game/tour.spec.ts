@@ -168,3 +168,39 @@ test('"Show the tour" starts it again from the welcome', { tag: ['@plan-5.7'] },
   await expectStep(page, 1, ...steps.welcome);
   await expect(page.getByText('Start here: open this order')).toBeHidden();
 });
+
+test('A wall that is too thin keeps the tour on step 5 until it is fixed', { tag: ['@plan-5.8'] }, async ({ page }) => {
+  await tourOnTheBench(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  const make = page.getByRole('button', { name: 'Make 8 on Line 1' });
+  const cutAt = async (x: number, y: number) => {
+    const before = await weight.textContent();
+    await clickPart(page, x, y);
+    await expect(weight).not.toHaveText(before ?? '');
+  };
+  await test.step('Step 1: three holes, two of them too close', async () => {
+    await cutAt(-6, 0);
+    await cutAt(6, 0);
+    await cutAt(0, 14);
+    await expect(page.getByLabel('Thinnest wall')).toHaveText('2.2 mm');
+    await expect(make).toBeDisabled();
+    await expectStep(page, 5, 'Keep the walls strong', 'The red line marks a wall thinner than 3 mm, and the client refuses that. Choose “Erase”, click a hole next to the red line, then drill it further away.');
+    await expect(tour(page).getByRole('button', { name: 'Next' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Wall gauge' })).toHaveAttribute('data-tour-ring', '');
+  });
+  await test.step('Step 2: erase one of the close holes', async () => {
+    await page.getByRole('button', { name: 'Erase' }).click();
+    await cutAt(6, 0);
+    await expectStep(page, 4, ...steps.under);
+  });
+  await test.step('Step 3: drill it further away', async () => {
+    await page.getByRole('button', { name: 'Drill 10 mm' }).click();
+    await cutAt(17, 0);
+    await expectStep(page, 5, ...steps.walls);
+  });
+  await test.step('Step 4: click Next', async () => {
+    await tour(page).getByRole('button', { name: 'Next' }).click();
+  });
+  await expectStep(page, 6, ...steps.make);
+  await expect(make).toBeEnabled();
+});

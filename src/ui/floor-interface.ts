@@ -46,7 +46,9 @@ export class FloorInterface {
   private factory: FactoryView;
   private hooks: FloorHooks;
   private cash = element('output', { class: 'cash-value', 'aria-label': 'Cash' });
-  private levelText = element('span', { class: 'level-text' });
+  private levelNumber = element('span', {}, '1');
+  /** "Level 3"; on a phone only the number shows, beside the star, to leave room for the controls. */
+  private levelText = element('span', { class: 'level-text' }, element('span', { class: 'level-word' }, 'Level '), this.levelNumber);
   private levelBar = element('span', { class: 'level-fill' });
   private board = element('ol', { class: 'board-cards' });
   private shop = element('aside', { class: 'shop', 'aria-label': 'Shop', hidden: true });
@@ -152,7 +154,7 @@ export class FloorInterface {
     this.cash.textContent = money(state.cash);
     const currentLevel = level(state);
     const next = reputationForNextLevel(state.reputation);
-    this.levelText.textContent = `Level ${currentLevel}`;
+    this.levelNumber.textContent = String(currentLevel);
     this.levelBar.style.width = next ? `${((state.reputation - next.from) / (next.to - next.from)) * 100}%` : '100%';
     this.levelText.parentElement!.title = next ? `Reputation ${state.reputation} of ${next.to} for level ${currentLevel + 1}` : `Reputation ${state.reputation}`;
     this.refreshBoard();

@@ -71,3 +71,20 @@ test('Pockets wait for a mill', { tag: ['@plan-2.5'] }, async ({ page }) => {
   await expect(page.getByText('Needs a mill on a line')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Drill 10 mm' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('Opening the bench starts with the 10 mm drill and mirroring off', { tag: ['@plan-2.6'] }, async ({ page }) => {
+  const pressed = (name: string) => expect(page.getByRole('button', { name, exact: true }));
+  await test.step('Step 1: choose mirroring and the 6 mm drill', async () => {
+    await page.getByRole('button', { name: 'Mirror left to right' }).click();
+    await page.getByRole('button', { name: 'Drill 6 mm' }).click();
+    await pressed('Mirror left to right').toHaveAttribute('aria-pressed', 'true');
+    await pressed('Drill 6 mm').toHaveAttribute('aria-pressed', 'true');
+  });
+  await test.step('Step 2: close the bench and open the order again', async () => {
+    await page.getByRole('button', { name: 'Close the bench' }).click();
+    await openFirstOrder(page);
+  });
+  await pressed('Drill 10 mm').toHaveAttribute('aria-pressed', 'true');
+  await pressed('Mirror left to right').toHaveAttribute('aria-pressed', 'false');
+  await pressed('Mirror top to bottom').toHaveAttribute('aria-pressed', 'false');
+});

@@ -33,7 +33,10 @@ export interface BenchProgress {
   weight: number | null;
   makeLabel: string;
   weightGauge: HTMLElement;
+  wallGauge: HTMLElement;
   makeButton: HTMLElement;
+  /** Why "Make" cannot be clicked: a wall too thin, or the bench's own words for anything else. Null when it can. */
+  blocked: { thinWall: boolean; reason: string } | null;
   /** Where the card sits on the bench: under the plate on a laptop, in the side panel on a phone. */
   dock(phone: boolean): HTMLElement;
 }
@@ -221,12 +224,33 @@ export class Tour {
         dock: 'bench',
       };
     }
+    // "Make" is greyed out: say what to fix instead of pointing at a button that does nothing.
+    if (bench.blocked?.thinWall) {
+      return {
+        step: 5,
+        title: 'Keep the walls strong',
+        text: `The red line marks a wall thinner than ${millimetres(order.minimumWall)}, and the client refuses that. Choose “Erase”, click a hole next to the red line, then drill it further away.`,
+        buttons: [skip],
+        target: bench.wallGauge,
+        dock: 'bench',
+      };
+    }
     if (!has(flags.wallsRead)) {
       return {
         step: 5,
         title: 'Keep the walls strong',
         text: `Holes too close together leave a thin wall, and the client refuses it. Keep the thinnest wall at ${millimetres(order.minimumWall)} or more.`,
         buttons: [{ label: 'Next', primary: true, act: () => this.setFlag(flags.wallsRead) }, skip],
+        target: null,
+        dock: 'bench',
+      };
+    }
+    if (bench.blocked) {
+      return {
+        step: 5,
+        title: 'Not ready to make yet',
+        text: `${bench.blocked.reason}. “${bench.makeLabel}” can be clicked once that is solved.`,
+        buttons: [skip],
         target: null,
         dock: 'bench',
       };
