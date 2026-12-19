@@ -160,8 +160,10 @@ test('"Show the tour" starts it again from the welcome', { tag: ['@plan-5.7'] },
   await openNewShop(page);
   await tour(page).getByRole('button', { name: 'Skip tour' }).click();
   await expect(tour(page)).toBeHidden();
-  await test.step('Step 1: click Show the tour', async () => {
+  await test.step('Step 1: click Settings, then Show the tour', async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Show the tour' }).click();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
   });
   await expectStep(page, 1, ...steps.welcome);
   await expect(page.getByText('Start here: open this order')).toBeHidden();

@@ -22,6 +22,31 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - Speed (20 Dec 2026): the floor holds 60 fps on an M2 at full Retina size, 4 busy lines at 4x
   included; it ran at 20 before. Frames take about 11 ms (46 before).
 
+## Sound (20 Dec 2026)
+
+- Nothing is recorded. `src/sound/sound-recipes.ts` draws 25 short sounds with oscillators and
+  filtered noise; the browser renders them all when the page loads (about 100 ms).
+  `machine-loops.ts` holds six machine voices (saw, drill, mill, robot, truck, belt) that
+  always run and are turned up and down. `music-score.ts` is the built-in music as rules.
+- **Nobody has listened yet.** KAI cannot hear: the levels were set from loudness measurements
+  (LUFS, from `e2e/listen`) and spectrum pictures. Treat every level as a first guess.
+- To listen: `npm run dev`, then http://localhost:4380/sounds.html plays each sound alone.
+- To change a level: `level` in a recipe, `loudness` in a machine design, `builtInLoudness` in
+  `music.ts`. Then run `e2e/listen` and read `report.md`. Where they stand now (loudest 0.4 s,
+  before the volume slider): payment and level up about -18 LUFS, a bench cut -22, one machine
+  close up -26, music -26, a button tick -42.
+- The floor is heard from where the camera looks (`floor-events.ts`, `hearing`): zooming in
+  on a machine turns it up about 2.5 times, and it pans left or right with the screen.
+  Several machines of one kind share one voice, so four lines cost the same as one.
+- Sounds come from the game state each frame (`FloorWatcher`), as the picture does. The rules
+  in `src/game/state.ts` know nothing about sound. `src/game/line-motion.ts` holds the phases
+  of every machine; the line view and the sound both read it, so they cannot drift apart.
+- While the bench is open the floor is heard dulled and quieter, as through a door.
+- Music files replace the built-in piece: `notes/music-brief.md`.
+- The sound choices are saved under `kerf-sound`, apart from the shop (`kerf-save`).
+- A test browser plays sound without a click; a real one does not. Kerf makes its audio
+  context on the first click or key press either way.
+
 ## Speed: what made it slow, and what keeps it fast
 
 - N8AOPass draws the scene itself: a RenderPass before it drew everything twice (9 ms).
@@ -63,7 +88,7 @@ level 7 at 89, no late deliveries.
 
 ## Ideas not built
 
-Sound; visible differences between machine tiers; the foreman's work shown on the floor; a
+Visible differences between machine tiers; the foreman's work shown on the floor; a
 one-tap repeat order on the board; progress while the game is closed.
 
 ## Known layout issue

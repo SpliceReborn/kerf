@@ -14,6 +14,9 @@ import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, startJob, stoc
 import { element, svg } from './dom.ts';
 import { drillIcon, icons } from './icons.ts';
 import { duration, grams, millimetres, money } from './format.ts';
+import { drillPitch } from '../sound/machine-loops.ts';
+import type { PlayOptions } from '../sound/sound-player.ts';
+import type { SoundName } from '../sound/sound-recipes.ts';
 
 type Tool =
   | { kind: 'drill'; diameter: number }
@@ -66,6 +69,7 @@ export interface BenchHooks {
   /** The cuts changed, or Sculta measured them. */
   changed(): void;
   openShop(): void;
+  play(sound: SoundName, options?: PlayOptions): void;
 }
 
 export class BenchPanel {
@@ -94,6 +98,9 @@ export class BenchPanel {
   private keyboardPoint: Point | null = null;
   private elements: Record<string, HTMLElement> = {};
   private linesKey = '';
+  /** How the last measurement stood, so a chime marks the cut that changes it. Null before the first. */
+  private wasOverLimit: boolean | null = null;
+  private wasTooThin: boolean | null = null;
   private toolElements = new Map<ToolButton, HTMLButtonElement>();
 
   constructor(state: GameState, store: PartGeometryStore, hooks: BenchHooks) {
@@ -244,7 +251,10 @@ export class BenchPanel {
     ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
     ui.mirrorY!.addEventListener('click', () => this.toggleMirror('y'));
     ui.undo!.addEventListener('click', () => this.undo());
-    ui.clear!.addEventListener('click', () => this.setCuts([]));
+    ui.clear!.addEventListener('click', () => {
+      this.hooks.play('clear-cuts');
+      this.setCuts([]);
+    });
     ui.close!.addEventListener('click', () => this.close());
     ui.make!.addEventListener('click', () => this.make());
     ui.drawing!.addEventListener('click', () => void this.showDrawing());
@@ -276,9 +286,11 @@ export class BenchPanel {
     this.order = order;
     this.history = [];
     this.measured = null;
+    this.wasOverLimit = this.wasTooThin = null;
     this.chosenLine = null;
     this.cuts = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
     this.root.hidden = false;
+    this.hooks.play('bench-opens');
     document.body.classList.add('bench-open');
     const client = clients[order.clientIndex]!;
     const ui = this.elements;
@@ -313,6 +325,7 @@ export class BenchPanel {
     document.body.classList.remove('bench-open');
     this.view.stop();
     this.view.clearGhost();
+    this.hooks.play('bench-closes');
     this.hooks.closed();
   }
 
@@ -324,6 +337,7 @@ export class BenchPanel {
     const reason = button.locked(this.state);
     if (reason) {
       this.elements.hint!.textContent = reason;
+      this.hooks.play('refusal');
       return;
     }
     this.tool = button.tool;
@@ -470,8 +484,7 @@ export class BenchPanel {
 
   private tapAt(point: Point): void {
     if (this.tool.kind === 'erase') {
-      const index = this.cutUnder(point);
-      if (index >= 0) this.setCuts(this.cuts.filter((_, i) => i !== index));
+      this.eraseCutAt(point);
       return;
     }
     this.place(this.cutFor(point, null));
@@ -523,9 +536,15 @@ export class BenchPanel {
       this.showGhostAt(point);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
-      const index = this.cutUnder(point);
-      if (index >= 0) this.setCuts(this.cuts.filter((_, i) => i !== index));
+      this.eraseCutAt(point);
     }
+  }
+
+  private eraseCutAt(point: Point): void {
+    const index = this.cutUnder(point);
+    if (index < 0) return;
+    this.hooks.play('undo');
+    this.setCuts(this.cuts.filter((_, i) => i !== index));
   }
 
   private place(cut: Cut | null): void {
@@ -539,12 +558,15 @@ export class BenchPanel {
       void this.root.offsetWidth;
       this.root.classList.add('refused');
       setTimeout(() => this.root.classList.remove('refused'), 1600);
+      this.hooks.play('refusal');
       return;
     }
     // A cut on top of an identical one adds machine time and takes off no weight.
     const existing = new Set(this.cuts.map(cutKey));
     const fresh = copies.filter((copy, i) => allowed[i] && !existing.has(cutKey(copy)));
     if (fresh.length === 0) return;
+    if (cut.kind === 'hole') this.hooks.play('drill-cut', { rate: drillPitch(cut.diameter) });
+    else this.hooks.play('mill-cut');
     this.setCuts([...this.cuts, ...fresh]);
   }
 
@@ -560,6 +582,7 @@ export class BenchPanel {
   private undo(): void {
     const previous = this.history.pop();
     if (!previous) return;
+    this.hooks.play('undo');
     this.cuts = previous;
     this.saveDraft();
     this.evaluate();
@@ -601,6 +624,7 @@ export class BenchPanel {
           geometry,
           key,
         };
+        this.chimeForChange(order, this.measured);
         this.refresh();
         this.hooks.changed();
       })
@@ -626,6 +650,17 @@ export class BenchPanel {
     this.evaluateAgain = true;
     this.refresh();
     this.elements.hint!.textContent = 'Sculta could not cut that there. Try a spot a millimetre away';
+    this.hooks.play('refusal');
+  }
+
+  /** A chime for the cut that brings the part under the limit, taps for one that leaves a wall too thin. */
+  private chimeForChange(order: Order, measured: Measured): void {
+    const overLimit = measured.weight > order.weightLimit;
+    const tooThin = measured.pieces > 1 || (measured.wall !== null && measured.wall < order.minimumWall - 0.05);
+    if (this.wasOverLimit === true && !overLimit) this.hooks.play('under-limit');
+    if (this.wasTooThin === false && tooThin) this.hooks.play('thin-wall');
+    this.wasOverLimit = overLimit;
+    this.wasTooThin = tooThin;
   }
 
   /** Identifies the order and cuts a measurement belongs to. */

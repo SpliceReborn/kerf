@@ -7,10 +7,11 @@ const evidence = process.env.E2E_EVIDENCE === '1';
 // them at a dev server instead (faster while iterating on the look).
 export default defineConfig({
   testDir: './e2e',
-  // The look runs only save screenshots, and the speed checks are set for one laptop: both
-  // run when asked for, by path (or E2E_LOOK=1 for the look runs).
+  // The look and listen runs only save files, and the speed checks are set for one laptop: all
+  // three run when asked for, by path (or E2E_LOOK=1 for the look runs).
   testIgnore: [
     ...(process.env.E2E_LOOK || process.argv.some((arg) => arg.includes('e2e/look')) ? [] : ['**/look/**']),
+    ...(process.argv.some((arg) => arg.includes('e2e/listen')) ? [] : ['**/listen/**']),
     ...(process.argv.some((arg) => arg.includes('e2e/performance')) ? [] : ['**/performance/**']),
   ],
   timeout: 90_000,

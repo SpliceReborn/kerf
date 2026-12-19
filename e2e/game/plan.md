@@ -1,9 +1,10 @@
 # Kerf: test plan
 
 The machine-shop game at kerf.darrenseet.com (local for now): opening, the design bench,
-production and payment, the shop, and the guided tour. Darren delegated the design on 19 Dec
-2026, so these scenarios record KAI's design decisions. Darren reviewed section 5 on 20 Dec
-2026; sections 1 to 4 are not reviewed yet. The specs in this folder automate them.
+production and payment, the shop, the guided tour, and sound and settings. Darren delegated the
+design on 19 Dec 2026, so these scenarios record KAI's design decisions. Darren reviewed
+section 5 on 20 Dec 2026 (5.7 changed after that); sections 1 to 4 and 6 are not reviewed yet.
+The specs in this folder automate them.
 
 - **Project:** Kerf
 - **Opened from:** http://localhost:4380/ (dev server) or the preview build the specs serve
@@ -373,13 +374,239 @@ undoing every cut) takes the tour back too.
 - **Starting state:** a new shop, the tour skipped (as in 5.4)
 - **Writes data:** No
 - **Automated:** `tour.spec.ts`
-- **Reviewed:** yes (Darren, 20 Dec 2026)
+- **Reviewed:** no (Darren reviewed it on 20 Dec 2026 with "Show the tour" as a button of its
+  own; later that day the button moved into "Settings", section 6)
 
 **Steps**
 
-1. Click "Show the tour".
+1. Click "Settings", then "Show the tour".
+   - Expected: the "Settings" panel closes
 
 **Expected**
 
 - The card shows "Step 1 of 8" and "Welcome to Kerf", and the tip "Start here: open this
   order" is hidden while the tour runs
+
+## 6. Sound and settings
+
+- **Related to:** Sound
+
+Every sound is made in the browser when Kerf opens: there are no recordings. A browser plays
+sound only after the player's first click or key press, so Kerf is silent until then. The
+"Settings" button (a gear, top right) opens a panel with the switches "Sound", "Sound effects"
+and "Music", the slider "Volume", a line naming the music that plays, and the buttons "Show the
+tour" and "Start a new shop". The choices are kept in the browser apart from the shop, so a new
+shop keeps them.
+
+### 6.1 Sound starts with the first click, and "Settings" shows it on
+
+- **Source:** Darren, 20 Dec 2026 ("add sound effects and bgm"); the design is KAI's
+- **Starting state:** a browser that has never opened Kerf
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Open Kerf and wait for the factory.
+   - Expected: nothing is heard yet
+2. Click "Start the tour".
+   - Expected: quiet music fades in
+3. Click "Settings".
+   - Expected: a panel titled "Settings" opens, with "Sound" on, "Sound effects" on, "Music" on
+     and "Volume" at 70
+   - Expected: the panel says "Playing: Morning shift, made in your browser" and "Press M to
+     turn all sound off or on"
+
+**Expected**
+
+- The panel also holds the buttons "Show the tour" and "Start a new shop"
+
+### 6.2 The bench answers each cut with a sound
+
+- **Source:** Darren, 20 Dec 2026; the design is KAI's
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. With "Drill 10 mm" chosen, click the plate 17 mm left of centre.
+   - Expected: a short drill sound as the hole appears
+2. Click the plate 30 mm left of centre and 16 mm below it (inside a dashed ring).
+   - Expected: a dull double knock, with the hint "Keep clear of the dashed rings: the client’s
+     bolts need them"
+3. Click the plate at the centre, then 17 mm right of centre.
+   - Expected: a drill sound for each hole
+   - Expected: the second of these takes the weight under the 68 g limit: a rising two-note
+     chime
+4. Click the plate 14 mm above centre.
+   - Expected: a drill sound, "Weight" shows "66.1 g", and no second chime
+5. Click "Undo".
+   - Expected: a falling blip, and the last hole is gone
+
+**Expected**
+
+- The chime was heard once: only for the cut that took the part under the limit
+
+### 6.3 The line is heard at work, "Pause" quiets the machines, and the payment rings
+
+- **Source:** Darren, 20 Dec 2026; the design is KAI's
+- **Starting state:** a new shop
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click the Halden Aero order, drill four 10 mm holes (17 mm left of centre, the centre,
+   17 mm right of centre, 14 mm above centre) and click "Make 8 on Line 1".
+   - Expected: a motor starts up, then the saw is heard as it cuts each blank and the drill as
+     it plunges
+2. Click "Pause".
+   - Expected: the machines fall silent; the music plays on
+3. Click "Four times speed" and wait for the message "Halden Aero paid $207".
+   - Expected: the machines are heard again while the line works
+   - Expected: a cash-register ring with the message
+
+**Expected**
+
+- After the truck has left, the machines are silent again
+
+### 6.4 "Sound effects" off silences the effects and keeps the music, also after a reload
+
+- **Source:** KAI's proposal
+- **Starting state:** a new shop, the tour started (so sound is on)
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Settings", then the switch "Sound effects".
+   - Expected: "Sound effects" is off, "Music" stays on and the music plays on
+2. Press Escape, click the Halden Aero order and click the plate at the centre.
+   - Expected: the hole is cut and "Weight" shows "69.9 g", with no drill sound
+3. Reload the page and click "Settings".
+
+**Expected**
+
+- "Sound effects" is still off and "Music" is still on
+
+### 6.5 "Music" off stops the music, and "Volume" is kept, also after a reload
+
+- **Source:** KAI's proposal
+- **Starting state:** a new shop, the tour started (so sound is on)
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Settings", then the switch "Music".
+   - Expected: "Music" is off, the music fades out and the panel says "Music is off"
+2. Set "Volume" to 30.
+3. Reload the page and click "Settings".
+
+**Expected**
+
+- "Music" is still off, "Volume" is at 30, and no music plays
+
+### 6.6 The M key turns all sound off and on
+
+- **Source:** KAI's proposal
+- **Starting state:** a new shop, the tour started (so sound is on)
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Press M.
+   - Expected: a message says "Sound off" and "Press M to turn it back on", and the music stops
+2. Click "Settings".
+   - Expected: "Sound" is off; "Sound effects", "Music" and "Volume" are greyed out and keep
+     their values (on, on, 70); the panel says "All sound is off"
+3. Press M.
+
+**Expected**
+
+- A message says "Sound on" and "Press M to turn it off", "Sound" is on in the panel, and the
+  music plays again
+
+### 6.7 A new shop keeps the sound choices
+
+- **Source:** KAI's proposal
+- **Starting state:** a new shop with the 16 mm drill bought ("Cash" shows "$150") and "Music"
+  switched off
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Settings", then "Start a new shop", and accept the question "Start a new shop? This
+   shop and its cash are lost."
+   - Expected: "Cash" shows "$600" and the "Settings" panel closes
+2. Click "Settings".
+
+**Expected**
+
+- "Music" is still off
+
+### 6.8 "Settings" closes with Escape, with a click outside it, and when the shop opens
+
+- **Source:** KAI's proposal
+- **Starting state:** a new shop
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Settings", then press Escape.
+   - Expected: the panel closes and the "Settings" button has the focus
+2. Click "Settings", then click the factory floor outside the panel.
+   - Expected: the panel closes
+3. Click "Settings", then click "Shop".
+
+**Expected**
+
+- The shop opens and the "Settings" panel is closed
+
+### 6.9 Music files in the music folder play in place of the built-in music
+
+- **Source:** Darren, 20 Dec 2026 ("If bgm needs music I can use Gemini Lyria to produce it
+  later on")
+- **Starting state:** a browser that has never opened Kerf; the music folder's track list names
+  one file, titled "Shift change"
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Open Kerf, click "Start the tour" and click "Settings".
+
+**Expected**
+
+- The panel says "Playing: Shift change", and the built-in "Morning shift" is not heard
+
+### 6.10 Kerf falls silent while its tab is hidden
+
+- **Source:** KAI's proposal
+- **Starting state:** a shop with music playing and a line at work
+- **Writes data:** No
+- **Manual only:** a test browser does not hide a tab the way a person switching tabs does
+- **Reviewed:** no
+
+**Steps**
+
+1. Switch to another browser tab.
+   - Expected: Kerf falls silent within a second
+2. Switch back to Kerf.
+
+**Expected**
+
+- The music and the machines are heard again

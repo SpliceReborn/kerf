@@ -48,6 +48,8 @@ export interface TourSurroundings {
   shopButton: HTMLElement;
   /** Where the card sits over the factory floor. */
   floor: HTMLElement;
+  /** A new card came up. */
+  cardShown(): void;
 }
 
 type Dock = 'board' | 'controls' | 'bench';
@@ -128,6 +130,7 @@ export class Tour {
       const hadFocus = this.root.contains(document.activeElement);
       this.shownKey = key;
       this.show(card);
+      this.surroundings.cardShown();
       if (hadFocus) this.root.focus();
     }
     this.place(card.dock);

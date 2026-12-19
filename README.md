@@ -8,6 +8,10 @@ ships it. Lighter parts earn a bonus per gram, more cutting costs machine time.
 Nothing in the game is a drawn or modelled asset: Sculta builds every machine, belt, truck and
 part in the browser when the page loads (23 models in under 100 ms of engine time).
 
+Nothing is recorded either: the browser draws all 25 sound effects, the six machine sounds and
+the music from oscillators and filtered noise when the page loads (about 100 ms). Music files
+can replace the built-in piece: `notes/music-brief.md`.
+
 ## Run it
 
 ```sh
@@ -16,6 +20,7 @@ npm run dev          # http://localhost:4380/
 npm run test:unit    # rules and geometry, with the real Sculta engine in Node
 npm run test:e2e     # browser specs on the production build, laptop and phone sizes
 E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/look   # screenshots for judging the look
+E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/listen --project=desktop   # every sound as a WAV, with loudness
 npm run build        # static site in dist/
 ```
 
@@ -29,6 +34,10 @@ npm run build        # static site in dist/
    Sculta's measurement, the time per part (the slowest machine sets the pace) and the profit.
 4. Make it on a line. Deliver on time for reputation; levels unlock the mill, bigger drills,
    more lines, harder metals and the foreman.
+5. Sound starts with your first click. "Settings" (the gear) has the switches and the volume;
+   M turns all sound off and on. Zoom in on a machine to hear it up close.
+
+To hear every sound on its own, open http://localhost:4380/sounds.html on the dev server.
 
 ## Where things are
 
@@ -37,6 +46,7 @@ npm run build        # static site in dist/
 - `src/models/`: Sculta scripts for every machine and the yard.
 - `src/render/`: three.js scene, the factory and line views, the bench view.
 - `src/ui/`: the interface over the floor and the bench panel.
+- `src/sound/`: sound recipes, machine sounds, the music, and the player that mixes them.
 - `e2e/game/plan.md`: the test plan; `e2e/look/`: screenshot runs for judging the look.
 
 ## Licence

@@ -36,3 +36,17 @@ export async function drillFourHoles(page: Page): Promise<void> {
     await expect(page.getByLabel('Weight', { exact: true })).not.toHaveText(before ?? '');
   }
 }
+
+/** What the game's sound player reports: see `SoundStatus` in src/sound/sound-player.ts. */
+export interface SoundStatus {
+  started: boolean;
+  settings: { sound: boolean; effects: boolean; music: boolean; volume: number };
+  played: string[];
+  machines: Record<'saw' | 'drill' | 'mill' | 'robot' | 'truck' | 'belt', number>;
+  music: string | null;
+  heard: { effects: number; music: number };
+}
+
+export function soundStatus(page: Page): Promise<SoundStatus> {
+  return page.evaluate(() => (window as unknown as { kerf: { sound(): SoundStatus } }).kerf.sound());
+}

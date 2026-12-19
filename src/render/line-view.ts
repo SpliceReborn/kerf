@@ -19,9 +19,21 @@ import {
   tipRestHeight,
   toteFloor,
 } from '../models/station-models.ts';
-import { cutOutline, cutTimings, machiningOrder, plungeSteps, type Cut } from '../game/parts.ts';
+import { cutOutline, plungeSteps, type Cut } from '../game/parts.ts';
 import { bounds, type Point } from '../game/shapes.ts';
 import { stationOrder, stationPositions, truckSeconds, type Job, type Line, type PartOnLine } from '../game/state.ts';
+import {
+  cutAt,
+  drillPhases,
+  inspectionPhases,
+  machiningSchedule,
+  millPhases,
+  packerPhases,
+  sawPhases,
+  toteSlide,
+  truckPhases,
+  type MachiningSchedule,
+} from '../game/line-motion.ts';
 
 /** World centimetres per part millimetre: parts are shown about four times life size. */
 export const partScale = 0.38;
@@ -39,10 +51,8 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
 const lerp = THREE.MathUtils.lerp;
 
-interface Plan {
-  order: Cut[];
-  drill: { cuts: number[]; starts: number[]; total: number };
-  mill: { cuts: number[]; starts: number[]; total: number };
+/** A job's machining schedule, with the sizes the picture needs. */
+interface Plan extends MachiningSchedule {
   stageCount: number;
   halfLength: number;
   thickness: number;
@@ -53,43 +63,17 @@ const plans = new WeakMap<Job, Plan>();
 function planFor(job: Job): Plan {
   let plan = plans.get(job);
   if (plan) return plan;
-  const order = machiningOrder(job.order.blank, job.cuts);
-  const timings = cutTimings(job.order.blank, job.cuts);
-  const schedule = (station: 'drill' | 'mill') => {
-    const list = timings.filter((t) => t.station === station);
-    const total = list.reduce((sum, t) => sum + t.seconds, 0);
-    let running = 0;
-    const starts = list.map((t) => {
-      const start = running / total;
-      running += t.seconds;
-      return start;
-    });
-    return { cuts: list.map((t) => t.cutIndex), starts, total };
-  };
+  const schedule = machiningSchedule(job);
   const box = bounds(job.order.blank.outline);
   plan = {
-    order,
-    drill: schedule('drill'),
-    mill: schedule('mill'),
-    stageCount: order.length * plungeSteps + 1,
+    ...schedule,
+    stageCount: schedule.order.length * plungeSteps + 1,
     halfLength: ((box.maxX - box.minX) / 2) * partScale,
     thickness: job.order.blank.thickness * partScale,
   };
   plans.set(job, plan);
   return plan;
 }
-
-/** Which cut of a station's list is under way at fraction `f`, and how far through it. */
-function cutAt(schedule: Plan['drill'], f: number): { slot: number; within: number } {
-  let slot = 0;
-  for (let i = 0; i < schedule.starts.length; i++) if (f >= schedule.starts[i]!) slot = i;
-  const start = schedule.starts[slot]!;
-  const end = slot + 1 < schedule.starts.length ? schedule.starts[slot + 1]! : 1;
-  return { slot, within: clamp01((f - start) / Math.max(1e-6, end - start)) };
-}
-
-const drillPhases = { travel: 0.3, plunge: 0.8 };
-const millPhases = { travel: 0.15, loops: 0.9 };
 
 function plungeProgress(within: number, start: number, end: number): number {
   return clamp01((within - start) / (end - start));
@@ -454,13 +438,14 @@ export class LineView {
     this.saw.signal('running');
     const f = clamp01(part.worked / total);
     const mesh = this.partMeshes.get(part.id);
-    if (mesh) mesh.position.x = stationX(0) - 90 * (1 - ease(clamp01(f / 0.4)));
+    if (mesh) mesh.position.x = stationX(0) - 90 * (1 - ease(clamp01(f / sawPhases.feed)));
     const bladeX = stationX(0) - plan.halfLength - 2;
-    const cutting = clamp01((f - 0.4) / 0.5);
-    const lowered = f < 0.4 ? 0 : f < 0.9 ? 1 : 1 - clamp01((f - 0.9) / 0.1);
+    const cutting = clamp01((f - sawPhases.feed) / (sawPhases.lift - sawPhases.feed));
+    const lowered = f < sawPhases.feed ? 0 : f < sawPhases.lift ? 1 : 1 - clamp01((f - sawPhases.lift) / (1 - sawPhases.lift));
     const tipHeight = lerp(tipRestHeight, tipRestHeight - 14, ease(lowered));
     this.saw.aim(bladeX, lerp(30, -30, cutting), tipHeight);
-    if (f > 0.42 && f < 0.88) {
+    // Nothing new flies while the game is paused.
+    if (seconds > 0 && f > sawPhases.sparksFrom && f < sawPhases.sparksTo) {
       this.effects.sparksAt(this.toWorld(new THREE.Vector3(bladeX, beltTop + plan.thickness, lerp(30, -30, cutting))), 3, beltTop);
     }
   }
@@ -515,7 +500,7 @@ export class LineView {
       const loop = Math.min(plungeSteps - 1, Math.floor(progress * plungeSteps));
       point = alongOutline(outline, progress * plungeSteps - loop);
       height = loop === plungeSteps - 1 ? throughHeight : partTop - ((loop + 1) / plungeSteps) * plan.thickness;
-      if (Math.random() < 0.5) {
+      if (seconds > 0 && Math.random() < 0.5) {
         this.effects.chipsAt(this.toWorld(new THREE.Vector3(partX + point.x * partScale, partTop, -point.y * partScale)), 1, beltTop);
       }
     } else {
@@ -532,8 +517,8 @@ export class LineView {
       return;
     }
     const f = clamp01(part.worked / total);
-    this.scanner.position.x = stationX(3) + lerp(-26, 26, ease(clamp01(f / 0.8)));
-    this.inspectionScreen.material = lampMaterial(f > 0.8 ? 'running' : 'off');
+    this.scanner.position.x = stationX(3) + lerp(-26, 26, ease(clamp01(f / inspectionPhases.scan)));
+    this.inspectionScreen.material = lampMaterial(f > inspectionPhases.scan ? 'running' : 'off');
   }
 
   private animatePacker(part: PartOnLine | undefined, total: number, plan: Plan, finished: THREE.BufferGeometry | undefined, material: THREE.Material, job: Job): void {
@@ -553,24 +538,25 @@ export class LineView {
     let target = pick;
     let lift = 20;
     let carrying = false;
-    if (f < 0.25) {
-      target = new THREE.Vector3().lerpVectors(new THREE.Vector3(packerX + 10, 0, -10), pick, ease(f / 0.25));
-    } else if (f < 0.35) {
-      lift = lerp(20, touchPart, ease((f - 0.25) / 0.1));
-    } else if (f < 0.45) {
-      lift = lerp(touchPart, 22, ease((f - 0.35) / 0.1));
+    const { reach, grip, lift: lifted, carry, lower } = packerPhases;
+    if (f < reach) {
+      target = new THREE.Vector3().lerpVectors(new THREE.Vector3(packerX + 10, 0, -10), pick, ease(f / reach));
+    } else if (f < grip) {
+      lift = lerp(20, touchPart, ease((f - reach) / (grip - reach)));
+    } else if (f < lifted) {
+      lift = lerp(touchPart, 22, ease((f - grip) / (lifted - grip)));
       carrying = true;
-    } else if (f < 0.75) {
-      target = new THREE.Vector3().lerpVectors(pick, place, ease((f - 0.45) / 0.3));
+    } else if (f < carry) {
+      target = new THREE.Vector3().lerpVectors(pick, place, ease((f - lifted) / (carry - lifted)));
       lift = 22;
       carrying = true;
-    } else if (f < 0.85) {
+    } else if (f < lower) {
       target = place;
-      lift = lerp(22, touchStack, ease((f - 0.75) / 0.1));
+      lift = lerp(22, touchStack, ease((f - carry) / (lower - carry)));
       carrying = true;
     } else {
       target = place;
-      lift = lerp(touchStack, 20, ease((f - 0.85) / 0.15));
+      lift = lerp(touchStack, 20, ease((f - lower) / (1 - lower)));
       if (mesh) mesh.visible = false;
       setPartGeometry(this.carried, finished);
       this.carried.material = material;
@@ -613,15 +599,14 @@ export class LineView {
     }
     const t = truckSeconds - (job.shipsAt - time);
     this.truck.visible = true;
-    const arrive = 2;
-    const loaded = 3.6;
+    const { arrive, loaded } = truckPhases;
     let truckZ: number;
     if (t < arrive) truckZ = lerp(1500, 0, 1 - Math.pow(1 - t / arrive, 3));
     else if (t < loaded) truckZ = 0;
     else truckZ = lerp(0, -1700, Math.pow((t - loaded) / (truckSeconds - loaded), 2.2));
     this.truck.position.set(roadX, 0, truckZ);
     // The pallet slides into the truck, then rides away inside it.
-    const slide = ease(clamp01((t - arrive - 0.2) / 1.2));
+    const slide = ease(clamp01((t - arrive - toteSlide.wait) / toteSlide.seconds));
     const toteX = lerp(totePosition.x, roadX, slide);
     const shift = toteX - totePosition.x;
     this.tote.position.set(toteX, 0, t < loaded ? 0 : truckZ);

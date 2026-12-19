@@ -10,6 +10,9 @@ import { icons, upgradeIcon } from './icons.ts';
 import { duration, grams, millimetres, money } from './format.ts';
 import { partDrawing } from './drawings.ts';
 import { tourIsRunning } from './tour.ts';
+import { SettingsPanel, type SettingsHooks } from './settings-panel.ts';
+import type { PlayOptions } from '../sound/sound-player.ts';
+import type { SoundName } from '../sound/sound-recipes.ts';
 
 export type Speed = 0 | 1 | 2 | 4;
 
@@ -17,10 +20,14 @@ export interface FloorHooks {
   openOrder(order: Order): void;
   speedChanged(speed: Speed): void;
   bought(purchase: Purchase): void;
-  restart(): void;
-  showTour(): void;
   shopOpened(): void;
+  /** Sound choices, the tour and a new shop: everything behind the "Settings" button. */
+  settings: Omit<SettingsHooks, 'opened'>;
+  play(sound: SoundName, options?: PlayOptions): void;
 }
+
+/** The speed buttons play one note each, rising with the speed. */
+const speedNote: Record<Speed, number> = { 0: 0.75, 1: 1, 2: 1.26, 4: 1.5 };
 
 const tierName = (tier: number) => ['', 'Mk I', 'Mk II', 'Mk III'][tier] ?? '';
 
@@ -63,6 +70,7 @@ export class FloorInterface {
   private lastLevel = 1;
   credit = element('p', { class: 'credit' });
   private coachTip: HTMLElement;
+  readonly settings: SettingsPanel;
 
   constructor(state: GameState, factory: FactoryView, hooks: FloorHooks) {
     this.state = state;
@@ -95,27 +103,21 @@ export class FloorInterface {
       button.addEventListener('click', () => {
         this.setSpeed(speed);
         hooks.speedChanged(speed);
+        hooks.play('speed-change', { rate: speedNote[speed] });
       });
       this.speedButtons.set(speed, button);
       speeds.append(button);
     }
     this.shopButton.append(svg(icons.shop), element('span', { class: 'shop-word' }, 'Shop'));
     this.shopButton.addEventListener('click', () => this.toggleShop());
-    const menu = element('button', { type: 'button', class: 'icon-button restart', 'aria-label': 'Start a new shop', title: 'Start a new shop' });
-    menu.append(svg(icons.restart));
-    menu.addEventListener('click', () => {
-      if (confirm('Start a new shop? This shop and its cash are lost.')) hooks.restart();
-    });
-    const showTour = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Show the tour', title: 'Show the tour' });
-    showTour.append(svg(icons.help));
-    showTour.addEventListener('click', () => hooks.showTour());
+    this.settings = new SettingsPanel({ ...hooks.settings, opened: () => this.toggleShop(false) });
     this.speeds = speeds;
-    this.controls = element('div', { class: 'controls' }, speeds, this.shopButton, showTour, menu);
+    this.controls = element('div', { class: 'controls' }, speeds, this.shopButton, this.settings.button);
 
     this.coachTip = element('span', { class: 'coach-tip', hidden: true }, 'Start here: open this order');
     const boardSection = element('section', { class: 'board', 'aria-labelledby': 'board-title' }, element('h2', { id: 'board-title' }, 'Orders', this.coachTip), this.board);
     this.boardSection = boardSection;
-    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.toasts, this.credit);
+    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.settings.root, this.toasts, this.credit);
   }
 
   setState(state: GameState): void {
@@ -134,7 +136,9 @@ export class FloorInterface {
     this.shop.hidden = !show;
     this.shopButton.setAttribute('aria-expanded', String(show));
     this.shopKey = '';
-    if (show) this.hooks.shopOpened();
+    if (!show) return;
+    this.settings.toggle(false);
+    this.hooks.shopOpened();
   }
 
   /** The card on the board for an order, for the tour to point at. */
@@ -251,12 +255,14 @@ export class FloorInterface {
     const result = buy(this.state, purchase);
     if (result.ok) {
       this.toast(label, 'Bought', 'bought');
+      this.hooks.play('purchase');
       this.hooks.bought(purchase);
       this.shopKey = this.labelKey = '';
       this.refresh();
     } else {
       const reasons = { level: 'Not yet: needs a higher level', cash: 'Not enough cash yet', unavailable: 'Already owned', busy: 'Finish the line’s order first' };
       this.toast(label, reasons[result.reason], 'refused');
+      this.hooks.play('refusal');
       button?.classList.remove('refused');
       void button?.offsetWidth;
       button?.classList.add('refused');

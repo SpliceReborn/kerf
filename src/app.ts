@@ -10,6 +10,8 @@ import { BenchPanel } from './ui/bench-panel.ts';
 import { FloorInterface, type Speed } from './ui/floor-interface.ts';
 import { element } from './ui/dom.ts';
 import { Tour } from './ui/tour.ts';
+import { FloorSounds } from './sound/floor-sounds.ts';
+import { SoundPlayer } from './sound/sound-player.ts';
 
 const saveKey = 'kerf-save';
 
@@ -66,6 +68,12 @@ export async function startApp(): Promise<void> {
   const opening = intro();
   document.body.append(opening.root);
   const stage = createStage(viewport);
+  // Renders every sound while Sculta builds the factory; nothing plays before the first click.
+  const sound = new SoundPlayer();
+  for (const gesture of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const) {
+    window.addEventListener(gesture, () => sound.start(), { capture: true, passive: true });
+  }
+  const floorSounds = new FloorSounds(sound, stage.camera, stage.controls.target);
 
   const started = performance.now();
   // Loads Sculta into the bench's own worker now, so the first order opens without waiting.
@@ -92,19 +100,37 @@ export async function startApp(): Promise<void> {
       if (purchase.kind === 'upgrade' && purchase.id.startsWith('line-')) factory.frameOwned(state.lines.length);
       saveGame(state);
     },
-    restart: () => {
-      state = newGame();
-      floor.setState(state);
-      bench.setState(state);
-      factory.frameOwned(1);
-      tour.update();
-      saveGame(state);
-    },
-    showTour: () => {
-      tour.restart();
-      saveGame(state);
-    },
     shopOpened: () => tour.shopOpened(),
+    settings: {
+      soundSettings: () => sound.currentSettings(),
+      changeSound: (changes) => sound.change(changes),
+      musicPlaying: () => sound.musicPlaying(),
+      showTour: () => {
+        tour.restart();
+        saveGame(state);
+      },
+      restart: () => {
+        state = newGame();
+        floor.setState(state);
+        bench.setState(state);
+        factory.frameOwned(1);
+        tour.update();
+        saveGame(state);
+      },
+    },
+    play: (name, options) => sound.play(name, options),
+  });
+  sound.onChange = () => floor.settings.refresh();
+  // Every button answers with a soft tick; the ones that do more add their own sound.
+  overlay.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('button')) sound.play('button-press');
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key.toLowerCase() !== 'm' || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (event.target instanceof HTMLInputElement && event.target.type !== 'range') return;
+    const on = !sound.currentSettings().sound;
+    sound.change({ sound: on });
+    floor.toast(on ? 'Sound on' : 'Sound off', on ? 'Press M to turn it off' : 'Press M to turn it back on', 'info');
   });
   const bench = new BenchPanel(state, factory.store, {
     started: (lineIndex) => {
@@ -127,6 +153,7 @@ export async function startApp(): Promise<void> {
     },
     changed: () => tour.update(),
     openShop: () => floor.toggleShop(true),
+    play: (name, options) => sound.play(name, options),
   });
   overlay.append(floor.root, bench.root);
   const tour = new Tour({
@@ -138,6 +165,7 @@ export async function startApp(): Promise<void> {
     speedButtons: floor.speeds,
     shopButton: floor.shopButton,
     floor: floor.root,
+    cardShown: () => sound.play('tour-step'),
   });
   await bench.prepareShaders();
 
@@ -154,6 +182,7 @@ export async function startApp(): Promise<void> {
     const gameSeconds = realSeconds * speed;
     if (gameSeconds > 0) advance(state, gameSeconds);
     factory.sync(state, gameSeconds, realSeconds);
+    floorSounds.sync(state, speed === 0, bench.isOpen());
     floor.placeLabels();
     sinceRefresh += realSeconds;
     sinceSave += realSeconds;
@@ -178,5 +207,6 @@ export async function startApp(): Promise<void> {
     benchPoint: (x: number, y: number) => bench.pagePointOf(x, y),
     graphicsMemory: () => ({ floor: { ...stage.renderer.info.memory }, bench: bench.graphicsMemory() }),
     drawingQuality: () => stage.quality(),
+    sound: () => sound.status(),
   };
 }
