@@ -10,7 +10,7 @@ import { runSculta } from '../sculta/client.ts';
 import { blankScript, cutKey, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
 import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
 import { bounds, containsPoint, type Point } from '../game/shapes.ts';
-import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
+import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, secondsToMake, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
 import { element, svg } from './dom.ts';
 import { drillIcon, icons } from './icons.ts';
 import { duration, grams, millimetres, money } from './format.ts';
@@ -809,7 +809,7 @@ export class BenchPanel {
     const line = this.state.lines.find((l) => l.index === (this.chosenLine ?? 0)) ?? this.state.lines[0]!;
     const times = tieredTimes(line, stationTimes(order.blank, this.cuts));
     const perPart = secondsPerPart(times, currentBeltSpeed(this.state));
-    const ready = perPart * order.quantity + 12;
+    const ready = secondsToMake(this.state, line, order, this.cuts);
     ui.timeValue!.textContent = `${perPart.toFixed(1)} s`;
     const stationSeconds = [times.feeder, times.drill, times.mill, times.inspection, times.packer];
     const slowest = Math.max(...stationSeconds);

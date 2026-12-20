@@ -8,6 +8,7 @@ import {
   distanceToOutline,
   enclosingCircle,
   gapBetween,
+  gapsNearShortest,
   overlaps,
   roundedRectangle,
   roundedTriangle,
@@ -249,8 +250,8 @@ export function wallCheck(blank: Blank, cuts: Cut[], pairLimit = 4): WallCheck {
   const circles = outlines.map(enclosingCircle);
   // Solid 0 is the space around the blank; solid i + 1 is cut i.
   const toEdge = circles.map(({ centre }) => distanceToOutline(centre, blank.outline));
-  /** True when the wall between two outlines still stands where they come closest. */
-  const wallStands = (gap: Gap, first: number, second: number): boolean => {
+  /** True when metal is left at the middle of a gap between two outlines (-1 stands for the edge). */
+  const metalAt = (gap: Gap, first: number, second: number): boolean => {
     const middle = { x: (gap.from.x + gap.to.x) / 2, y: (gap.from.y + gap.to.y) / 2 };
     if (!containsPoint(blank.outline, middle)) return false;
     return !outlines.some((outline, k) => {
@@ -258,6 +259,16 @@ export function wallCheck(blank: Blank, cuts: Cut[], pairLimit = 4): WallCheck {
       const { centre, radius } = circles[k]!;
       return Math.hypot(middle.x - centre.x, middle.y - centre.y) <= radius && containsPoint(outline, middle);
     });
+  };
+  /**
+   * True when some of the wall between two outlines still stands. The closest spot is looked at
+   * first; if that is cut away, so is every other spot where the wall is nearly as thin: a
+   * hole through a long wall between two pockets leaves the rest of that wall standing.
+   */
+  const wallStands = (gap: Gap, first: number, second: number): boolean => {
+    if (metalAt(gap, first, second)) return true;
+    const firstOutline = first < 0 ? blank.outline : outlines[first]!;
+    return gapsNearShortest(firstOutline, outlines[second]!, 0.5).some((other) => metalAt(other, first, second));
   };
   // The thinnest few, thinnest first. A pair that cannot beat the last one kept is not measured.
   const thinnest: Array<{ distance: number; pair: [number, number] }> = [];

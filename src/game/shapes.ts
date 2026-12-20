@@ -130,6 +130,41 @@ export function gapBetween(first: Polygon, second: Polygon): Gap {
   return best;
 }
 
+/** The outline with points added so that none are further apart than `spacing`. */
+function withPointsEvery(polygon: Polygon, spacing: number): Polygon {
+  const points: Polygon = [];
+  polygon.forEach((start, index) => {
+    const end = polygon[(index + 1) % polygon.length]!;
+    const steps = Math.max(1, Math.ceil(distance(start, end) / spacing));
+    for (let step = 0; step < steps; step++) points.push({ x: start.x + ((end.x - start.x) * step) / steps, y: start.y + ((end.y - start.y) * step) / steps });
+  });
+  return points;
+}
+
+/**
+ * Every place where two outlines come nearly as close as at their closest: all the gaps within
+ * `slack` of the shortest, sampled every 2 mm along both outlines. Two long sides facing each
+ * other give a gap for each stretch of the wall between them, not only one.
+ */
+export function gapsNearShortest(first: Polygon, second: Polygon, slack: number): Gap[] {
+  const gaps: Gap[] = [];
+  const collect = (points: Polygon, edges: Polygon, swap: boolean) => {
+    for (const point of withPointsEvery(points, 2)) {
+      let nearest: Gap | null = null;
+      for (let i = 0; i < edges.length; i++) {
+        const closest = closestPointOnSegment(point, edges[i]!, edges[(i + 1) % edges.length]!);
+        const d = distance(point, closest);
+        if (!nearest || d < nearest.distance) nearest = swap ? { distance: d, from: closest, to: point } : { distance: d, from: point, to: closest };
+      }
+      if (nearest) gaps.push(nearest);
+    }
+  };
+  collect(first, second, false);
+  collect(second, first, true);
+  const shortest = Math.min(...gaps.map((gap) => gap.distance));
+  return gaps.filter((gap) => gap.distance <= shortest + slack);
+}
+
 /** Shortest distance from a point to a polygon's outline, whether the point is inside or not. */
 export function distanceToOutline(point: Point, polygon: Polygon): number {
   let best = Infinity;

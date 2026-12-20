@@ -59,3 +59,23 @@ test('The foreman starts a repeat order on an idle line, and says so', { tag: ['
   await expect(page.getByRole('region', { name: 'Orders' }).getByRole('img', { name: 'Repeat order' })).toHaveCount(0);
   await expect(page.getByLabel('Line 1: 0 of 12 packed')).toBeVisible();
 });
+
+test('A repeat order that would be late says so on its button', { tag: ['@plan-3.4'] }, async ({ page }) => {
+  await openShopWithoutTour(page);
+  await addRepeatOrders(page, 1);
+  // Due 20 seconds after it starts: Line 1 needs about a minute for 12 plates.
+  await page.evaluate(() => {
+    const shop = (window as unknown as { kerf: { state(): { board: Array<{ id: string; allowedSeconds: number }> } } }).kerf.state();
+    shop.board.find((order) => order.id === 'repeat-spec-0')!.allowedSeconds = 20;
+  });
+  const late = page.getByRole('region', { name: 'Orders' }).getByRole('button', { name: /^Late on Line 1: paid 60%/ });
+  await test.step('Step 1: the button warns', async () => {
+    await expect(late).toBeEnabled();
+    await expect(late).toHaveClass(/late/);
+  });
+  await test.step('Step 2: start it anyway', async () => {
+    await late.click();
+  });
+  await expect(page.getByText('Line 1 is cutting')).toBeVisible();
+  await expect(page.getByLabel('Line 1: 0 of 12 packed')).toBeVisible();
+});

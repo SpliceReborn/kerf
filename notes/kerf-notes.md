@@ -32,7 +32,9 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   `wallCheck` in `src/game/parts.ts` only chooses which pairs to ask about: the four thinnest
   walls by its own estimate, between two cuts or between a cut and the edge. It leaves out
   cuts that overlap (one opening) and a gap whose middle is already cut away (a hole drilled
-  between two others). Cost: about 4 ms a bench click.
+  between two others, looked for along the whole wall: a hole through part of a long wall
+  between two pockets leaves the rest standing). Cost for each bench click: about 4 ms in
+  Sculta, and about 4 ms choosing the walls with 30 cuts (`parts.test.ts` times it).
   Known limit: for a cut that runs through the edge and also passes close to another stretch
   of edge, only the sampled analysis looks at that second wall.
   The project rule "thinnest wall from its wall analysis" in `CLAUDE.md` is now incomplete;
@@ -68,6 +70,12 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   an `aria-hidden` copy rolls. Screen readers hear one figure per change, and specs read the
   exact one. No roll under "reduce motion".
 - **Space** also pauses when the focus is on a speed button (the usual case after a click).
+- **"Make again" and the foreman know about lateness.** `lineForRepeat` takes the idle line
+  that finishes soonest (`secondsToMake`, the bench's own "All 8 ready in ..." reckoning) and
+  says when even that line would be late: the button then reads "Late on Line 1: paid 60%"
+  and still works; the foreman leaves such an order on the board. A repeat order gets time in
+  proportion to its four extra parts (it used to keep the first order's time, so a chain of
+  repeats ended up late, each costing a point of reputation).
 - **Two more parts.** Levers (a large end with a bore, a small end with a pin hole) from
   level 4, tees from level 5 (`lever`, `tee` in `src/game/orders.ts`). The 140-order proof and
   the random-design test cover them.

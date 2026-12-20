@@ -112,6 +112,8 @@ svg { flex: none; }
 .make-again:hover:not(:disabled) { background: var(--signal); border-color: var(--signal); }
 .make-again:disabled { background: var(--paper-sunk); color: var(--graphite-soft); border-color: var(--rule); font-weight: 500; }
 .make-again:disabled svg { display: none; }
+.make-again.late { background: var(--paper-raised); color: var(--bad); border-color: var(--bad); }
+.make-again.late:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
 .card-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .card-client { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .monogram { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; font-weight: 600; font-size: 13px; letter-spacing: 0.04em; flex: none; }

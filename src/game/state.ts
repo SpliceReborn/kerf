@@ -299,20 +299,26 @@ export function startJob(state: GameState, orderId: string, lineIndex: number, c
   return { ok: true };
 }
 
-export type MakeAgainCheck = { ok: true; line: Line } | { ok: false; reason: 'busy' | 'needs-mill' | 'cash' | 'missing' };
+/** `late`: the line cannot finish the order before it is due, so it would be paid as late. */
+export type MakeAgainCheck = { ok: true; line: Line; late: boolean } | { ok: false; reason: 'busy' | 'needs-mill' | 'cash' | 'missing' };
 
-/** The idle line that would make a repeat order again with its saved cuts, or why none can. */
+/**
+ * The idle line that would make a repeat order again with its saved cuts, or why none can.
+ * Of the idle lines that can run it, the one that finishes soonest.
+ */
 export function lineForRepeat(state: GameState, order: Order): MakeAgainCheck {
   const cuts = order.repeatCuts;
   if (!cuts || order.repeatWeight === undefined) return { ok: false, reason: 'missing' };
   if (needsMill(cuts) && !anyMill(state)) return { ok: false, reason: 'needs-mill' };
-  const line = state.lines.find((candidate) => canRun(candidate, cuts));
-  if (!line) return { ok: false, reason: 'busy' };
+  const idle = state.lines.filter((candidate) => canRun(candidate, cuts));
+  if (idle.length === 0) return { ok: false, reason: 'busy' };
   if (state.cash < stockCostFor(order)) return { ok: false, reason: 'cash' };
-  return { ok: true, line };
+  const seconds = idle.map((candidate) => secondsToMake(state, candidate, order, cuts));
+  const soonest = Math.min(...seconds);
+  return { ok: true, line: idle[seconds.indexOf(soonest)]!, late: soonest > order.allowedSeconds };
 }
 
-/** Starts a repeat order on the first idle line that can run it, with the cuts that made it last time. */
+/** Starts a repeat order on the idle line that finishes it soonest, with the cuts that made it last time. */
 export function makeAgain(state: GameState, orderId: string): { ok: true; lineIndex: number } | { ok: false; reason: StartRefusal } {
   const order = state.board.find((o) => o.id === orderId);
   if (!order) return { ok: false, reason: 'missing' };
@@ -326,6 +332,15 @@ export function makeAgain(state: GameState, orderId: string): { ok: true; lineIn
 export function secondsPerPart(times: StationTimes, speed: number): number {
   const travel = stationSpacing / speed;
   return Math.max(times.feeder, times.drill, times.mill, times.inspection, times.packer, partSpacing / speed) + travel * 0.15;
+}
+
+/**
+ * Seconds from starting an order on a line to its last part packed: what the bench shows as
+ * "All 8 ready in ...", and what decides whether a line would deliver late.
+ */
+export function secondsToMake(state: GameState, line: Line, order: Order, cuts: Cut[]): number {
+  const times = tieredTimes(line, stationTimes(order.blank, cuts));
+  return secondsPerPart(times, currentBeltSpeed(state)) * order.quantity + 12;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -430,6 +445,8 @@ function finishJob(state: GameState, line: Line): void {
         ...job.order,
         id: `repeat-${seed.toString(36)}`,
         quantity: job.order.quantity + 4,
+        // More parts, and time in proportion: with the first order's time, a chain of repeats ends up late.
+        allowedSeconds: Math.round((job.order.allowedSeconds * (job.order.quantity + 4)) / job.order.quantity / 10) * 10,
         repeatCuts: job.cuts,
         repeatWeight: job.weight,
         // Set when it reaches the board. Not Infinity: saves are JSON, which cannot hold it.
@@ -480,6 +497,9 @@ function refillBoard(state: GameState, heldOrderId: string | null): void {
 function foremanStartsRepeats(state: GameState): void {
   if (!owns(state, 'foreman') || !state.board.some((order) => order.repeatCuts)) return;
   for (const order of state.board.filter((o) => o.repeatCuts)) {
+    // Never an order that would be late: that costs reputation, and the foreman works unseen.
+    const check = lineForRepeat(state, order);
+    if (!check.ok || check.late) continue;
     const result = makeAgain(state, order.id);
     if (result.ok) state.lines[result.lineIndex]!.job!.startedByForeman = true;
   }

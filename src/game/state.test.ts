@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, advanceWhileAway, buy, heldOrderSeconds, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, restoreGame, startJob, stockCostFor, type GameState } from './state.ts';
+import { advance, advanceWhileAway, buy, heldOrderSeconds, lineForRepeat, secondsToMake, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, restoreGame, startJob, stockCostFor, type GameState } from './state.ts';
 import type { Cut } from './parts.ts';
 
 const fourHoles: Cut[] = [-17, 0, 17].map((x) => ({ kind: 'hole', x, y: 0, diameter: 10 }) as Cut);
@@ -196,4 +196,66 @@ test('an order open on the bench stays on the board, with its draft, until the b
   advance(state, heldOrderSeconds + 1);
   assert.ok(!state.board.includes(order), 'gone a minute after the bench closed');
   assert.equal(state.drafts[order.id], undefined);
+});
+
+/** A shop with a repeat order and two idle lines: Line 1 as bought, Line 2 with the fastest drill. */
+function shopWithSlowAndFastLine(): GameState {
+  const state = shopWithRepeatOrder();
+  state.owned.push('line-2');
+  state.lines.push({ ...state.lines[0]!, index: 1, drillTier: 3, parts: [] });
+  return state;
+}
+
+test('making again takes the idle line that finishes soonest', () => {
+  const state = shopWithSlowAndFastLine();
+  const order = state.board.find((o) => o.id === 'repeat-test')!;
+  const slow = secondsToMake(state, state.lines[0]!, order, fourHoles);
+  const fast = secondsToMake(state, state.lines[1]!, order, fourHoles);
+  assert.ok(fast < slow, `fast ${fast} s, slow ${slow} s`);
+  assert.deepEqual(makeAgain(state, 'repeat-test'), { ok: true, lineIndex: 1 });
+});
+
+test('making again says when even the fastest idle line would be late, and still starts if asked', () => {
+  const state = shopWithSlowAndFastLine();
+  const order = state.board.find((o) => o.id === 'repeat-test')!;
+  const fast = secondsToMake(state, state.lines[1]!, order, fourHoles);
+  order.allowedSeconds = fast + 1;
+  let check = lineForRepeat(state, order);
+  assert.ok(check.ok && !check.late && check.line.index === 1);
+  order.allowedSeconds = fast - 1;
+  check = lineForRepeat(state, order);
+  assert.ok(check.ok && check.late, 'late by a second');
+  assert.deepEqual(makeAgain(state, 'repeat-test'), { ok: true, lineIndex: 1 });
+});
+
+test('the foreman starts a repeat order in time, and leaves one that would be late on the board', () => {
+  const inTime = shopWithSlowAndFastLine();
+  inTime.owned.push('foreman');
+  advance(inTime, 0.1);
+  assert.equal(inTime.lines[1]!.job?.order.id, 'repeat-test');
+  assert.equal(inTime.lines[1]!.job?.startedByForeman, true);
+
+  const late = shopWithSlowAndFastLine();
+  late.owned.push('foreman');
+  late.board.find((o) => o.id === 'repeat-test')!.allowedSeconds = 20;
+  advance(late, 5);
+  assert.ok(late.board.some((o) => o.id === 'repeat-test'), 'still on the board');
+  assert.ok(late.lines.every((line) => !line.job));
+});
+
+test('a repeat order is given time in proportion to its extra parts', () => {
+  // Not every delivery brings the client back: try shops until one does.
+  for (let seed = 1000; seed < 1040; seed++) {
+    const state = newGame();
+    state.nextSeed = seed;
+    startFirstOrder(state);
+    advance(state, 200);
+    const repeat = state.repeats[0]?.order ?? state.board.find((o) => o.repeatCuts);
+    if (!repeat) continue;
+    assert.equal(repeat.quantity, 12);
+    // 300 s for 8 plates: 450 s for 12.
+    assert.equal(repeat.allowedSeconds, 450);
+    return;
+  }
+  assert.fail('no shop had its client come back');
 });

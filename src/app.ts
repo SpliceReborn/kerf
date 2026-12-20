@@ -179,6 +179,11 @@ export async function startApp(): Promise<void> {
     event.preventDefault();
     floor.togglePause();
   });
+  // A button is pressed by Space on key-up in some browsers: on a speed button that press would
+  // choose its own speed again and undo the pause.
+  window.addEventListener('keyup', (event) => {
+    if (event.key === ' ' && event.target instanceof Element && floor.speeds.contains(event.target) && !bench.isOpen()) event.preventDefault();
+  });
   const bench = new BenchPanel(state, factory.store, {
     started: (lineIndex) => {
       tour.orderStarted();
@@ -264,7 +269,7 @@ export async function startApp(): Promise<void> {
     hiddenAt = undefined;
     if (!timeAway) return;
     // One report says it all: no burst of old messages and payment sounds.
-    floor.setState(state);
+    floor.takeStateAsSeen();
     floorSounds.forgetWhatItSaw();
     floor.refresh();
     sayWhatHappenedAway(timeAway);

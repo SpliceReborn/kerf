@@ -86,6 +86,15 @@ The specs in this folder automate them.
 - The dialog closes, "Cash" shows "$783", and the label over Line 1 says "Idle: pick an order"
 - No message about the payment drops in: the dialog has already said it
 
+**Other words the dialog can show** (the figures behind them are proved in
+`src/game/state.test.ts`)
+
+- After more than two hours away: "The shop kept working for 2 hours, the longest it runs
+  alone."
+- "Delivered late" with a count, in red, when an order was delivered after it was due
+- "Level reached" with the new level, when the time away brought one
+- "Cash" and "Reputation" in red with a minus sign when they fell
+
 ### 1.5 After time away with nothing in production, one line says the board has changed
 
 - **Source:** KAI's decision, 20 Dec 2026: with no delivery there is nothing for the dialog
@@ -145,6 +154,13 @@ The specs in this folder automate them.
 - In place of the progress line: the heading "Kerf could not start", the text "Sculta, the
   engine that cuts every part, did not load. Check the connection, then reload." and the
   button "Reload"
+- Under the button, in small type, the error as the browser gave it (for a report)
+
+**The two other causes, not automated** (a test browser always has 3D graphics)
+
+- No 3D graphics: "This browser could not start 3D graphics (WebGL). Turn on hardware
+  acceleration in the browser’s settings, or open Kerf in another browser."
+- Anything else: "Something failed while the factory was being built. Reload to try again."
 
 ## 2. The design bench
 
@@ -391,6 +407,43 @@ The specs in this folder automate them.
 
 - Under the other repeat order the button now reads "Every line is busy" and is disabled
 
+**Other words the button can show** (rules proved in `src/game/state.test.ts`)
+
+- "Needs a mill on a line", disabled: the order's cuts need a mill and no line has one
+- "Stock costs $35", disabled: the shop has less cash than the order's metal costs
+- "Late on Line 1: paid 60%", enabled and in red: the fastest idle line cannot finish before
+  the order is due. The player may still start it. Rule: the button picks the idle line that
+  finishes soonest, by the same reckoning the bench shows ("All 12 ready in ...")
+- "Open it on the bench", disabled: the order has lost the cuts it was made with (not expected)
+- If the shop changed in the instant of the click: a message "Not started" with the button's
+  new words
+
+**Repeat orders and time** (KAI's decision, 20 Dec 2026)
+
+- A repeat order asks for four more parts than the order before it, and is given
+  proportionally more time: before, a chain of repeats kept the first order's time and ended
+  up late
+
+### 3.4 A repeat order that would be late says so on its button
+
+- **Source:** KAI's decision, 20 Dec 2026: "Make again" started the order without the
+  warning the bench gives ("after the 5:00 due: paid 60%"), and a late order costs reputation
+- **Starting state:** a new shop with the tour skipped, and one repeat order from Halden Aero
+  for 12 plates (as in 3.2) that is due 20 seconds after it starts: less than Line 1 needs
+- **Writes data:** No
+- **Automated:** `production.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Look at the repeat order's button.
+   - Expected: it reads "Late on Line 1: paid 60%", in red, and can be clicked
+2. Click it.
+
+**Expected**
+
+- A message says "Line 1 is cutting", and the label over Line 1 shows "0/12"
+
 ### 3.3 The foreman starts a repeat order on an idle line, and says so
 
 - **Source:** KAI's decision, 20 Dec 2026, from the idea "the foreman's work shown on the
@@ -412,6 +465,12 @@ The specs in this folder automate them.
 
 - A message says "The foreman started Line 1" and "Halden Aero: 12 plates, as last time"
 - The order leaves the board and the label over Line 1 shows "0/12"
+
+**What the foreman leaves alone** (rule proved in `src/game/state.test.ts`)
+
+- A repeat order that no idle line can finish before it is due: the foreman never starts an
+  order that would be late. It stays on the board for the player, whose button says "Late on
+  Line 1: paid 60%"
 
 ## 4. The shop
 
@@ -958,8 +1017,13 @@ shop keeps them.
 **Expected**
 
 - The list opens: "Space" "Pause, and start again", "M" "All sound off, and on", "Esc" "Close
-  the bench, the shop or a panel", and the bench keys ("1 2 3 4", "P S T Y", "E", "X V",
-  "Ctrl+Z", "Arrows")
+  the bench, the shop or a panel", and the bench keys:
+  - "1 2 3 4" "On the bench: the drills"
+  - "P S T Y" "Pocket, slot, isogrid up and down"
+  - "E" "Erase"
+  - "X V" "Mirror left to right, top to bottom"
+  - "Ctrl+Z" "Undo; with Shift, redo"
+  - "Arrows" "Aim on the part (Shift: 5 mm); Enter cuts"
 
 ## 7. Keys and the view
 
@@ -1057,6 +1121,17 @@ shop keeps them.
 **Expected**
 
 - The panel closes
+
+**Other words in the panel**
+
+- Under the reputation line, always: "An order delivered on time earns 1 reputation, or 2
+  when the part is at least 10% under its weight limit. A late order costs 1."
+- For a level that brings nothing to the shop and no new part: "Bigger orders that ask for
+  more"
+- At the top level: "Reputation 50. This is the top level." (with the shop's own figure), and
+  no "Next levels"
+- Under "Last deliveries", newest first, up to five: the client, "on time" or "late" (in red),
+  and the payment, for example "+$207"
 
 ### 8.2 Reaching a level says what it brings
 

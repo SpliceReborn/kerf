@@ -170,12 +170,23 @@ export class FloorInterface {
     document.body.append(this.awayDialog);
   }
 
+  /** A new shop takes the place of the old one. */
   setState(state: GameState): void {
     this.state = state;
+    this.offersSeen.clear();
+    this.takeStateAsSeen();
+  }
+
+  /**
+   * After a jump in time (the shop worked while the player was away): what was delivered,
+   * reached or started meanwhile is not announced piece by piece. What the player had seen in
+   * the shop stays seen, so the dot on "Shop" does not come back for old offers.
+   */
+  takeStateAsSeen(): void {
+    const state = this.state;
     this.seenDeliveries = state.completedOrders;
     this.lastLevel = level(state);
     this.shownCash = state.cash;
-    this.offersSeen.clear();
     this.foremanJobsSeen.clear();
     this.noteForemanJobs(false);
     this.boardKey = this.shopKey = this.labelKey = '';
@@ -354,9 +365,13 @@ export class FloorInterface {
   private refreshMakeAgain(): void {
     for (const { order, button, label } of this.makeAgainButtons.values()) {
       const check = lineForRepeat(this.state, order);
-      const text = check.ok
-        ? `Make again on Line ${check.line.index + 1}`
-        : { busy: 'Every line is busy', 'needs-mill': 'Needs a mill on a line', cash: `Stock costs ${money(stockCostFor(order))}`, missing: 'Open it on the bench' }[check.reason];
+      const text = !check.ok
+        ? { busy: 'Every line is busy', 'needs-mill': 'Needs a mill on a line', cash: `Stock costs ${money(stockCostFor(order))}`, missing: 'Open it on the bench' }[check.reason]
+        : check.late
+          ? `Late on Line ${check.line.index + 1}: paid 60%`
+          : `Make again on Line ${check.line.index + 1}`;
+      // Still a button when it would be late: the player may want the money anyway.
+      button.classList.toggle('late', check.ok && check.late);
       if (label.textContent !== text) {
         label.textContent = text;
         const client = clients[order.clientIndex]!;

@@ -75,6 +75,35 @@ test('walls between cuts that each run through the edge are still sent to Sculta
   assert.ok(bridge, `the bridge is listed: ${JSON.stringify(chains)}`);
 });
 
+// Two pockets with a 2 mm wall along their whole facing sides. A hole through that wall takes
+// away only a stretch of it: the rest still stands, and must still be sent to Sculta.
+test('a hole through part of a long thin wall does not hide the rest of it', async () => {
+  const pockets: Cut[] = [
+    { kind: 'pocket', x: -11, y: 0, width: 20, height: 20 },
+    { kind: 'pocket', x: 11, y: 0, width: 20, height: 20 },
+  ];
+  for (const y of [-7, -3, 0, 3, 7]) {
+    const cuts = [...pockets, hole(0, y, 6)];
+    const check = wallCheck(order.blank, cuts);
+    const listed = check.pairs.some(([a, b]) => check.solids[a]!.startsWith('extrude2d') && check.solids[b]!.startsWith('extrude2d'));
+    assert.ok(listed, `with the hole at y = ${y} the pair of pockets is still listed`);
+    const measured = await measureWithWalls(cuts);
+    assert.ok(measured.thinnestWall !== null && measured.thinnestWall < 2.05, `hole at y = ${y}: wall ${measured.thinnestWall}`);
+  }
+});
+
+test('choosing the walls to measure stays quick with thirty cuts', () => {
+  // A dense field of 6 mm holes with walls near the minimum: the costly case for the search.
+  const cuts: Cut[] = [];
+  for (let row = 0; row < 5; row++) for (let column = 0; column < 6; column++) cuts.push(hole(-24 + column * 9, -12 + row * 6.5, 6));
+  wallCheck(order.blank, cuts);
+  const started = performance.now();
+  for (let run = 0; run < 20; run++) wallCheck(order.blank, cuts);
+  const milliseconds = (performance.now() - started) / 20;
+  console.log(`    choosing the walls for ${cuts.length} cuts: ${milliseconds.toFixed(1)} ms`);
+  assert.ok(milliseconds < 15, `took ${milliseconds.toFixed(1)} ms`);
+});
+
 test('two notches in one edge leave the wall between them', async () => {
   const measured = await measureWithWalls([hole(-6, 25), hole(6, 25)]);
   assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 2) < 0.05, `wall ${measured.thinnestWall}`);
