@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOrder, type OrderContext } from './orders.ts';
-import { finishedPartScript, materials, problemsWith } from './parts.ts';
+import { finishedPartScript, materials, problemsWith, wallCheck } from './parts.ts';
 import { gridOfHoles } from './auto-program.ts';
 import { measurePart } from './sculta-node.test-helper.ts';
 import { circle, containsPoint, gapBetween } from './shapes.ts';
@@ -31,13 +31,13 @@ test('every order, at every level and in every metal, can be met with a grid of 
     for (let seed = 1; seed <= 7; seed++) {
       const order = generateOrder(seed * 7919 + level * 104729, context(level));
       const label = `level ${level} seed ${seed} ${order.shape} ${order.blank.material}`;
-      const blank = await measurePart(finishedPartScript(order.blank, []));
+      const blank = await measurePart(finishedPartScript(order.blank, []), wallCheck(order.blank, []));
       assert.ok((blank.thinnestWall ?? 0) >= order.minimumWall - 0.05, `${label}: blank wall ${blank.thinnestWall}`);
       const tens = gridOfHoles(order.blank, order.minimumWall, 10);
       const sixes = gridOfHoles(order.blank, order.minimumWall, 6);
       const cuts = tens.length * 100 >= sixes.length * 36 ? tens : sixes;
       assert.deepEqual(problemsWith(order.blank, cuts, order.minimumWall), [], label);
-      const measured = await measurePart(finishedPartScript(order.blank, cuts));
+      const measured = await measurePart(finishedPartScript(order.blank, cuts), wallCheck(order.blank, cuts));
       const grams = measured.volume * materials[order.blank.material].density;
       assert.ok(grams <= order.weightLimit, `${label}: ${grams.toFixed(1)} g over ${order.weightLimit} g`);
       assert.ok((measured.thinnestWall ?? 0) >= order.minimumWall - 0.05, `${label}: wall ${measured.thinnestWall}`);

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSculta } from 'sculta-3d';
 import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
-import { finishedPartScript, problemsWith, productionStagePart, productionStageScripts, type Cut } from './parts.ts';
+import { finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Cut } from './parts.ts';
+import { measurePart } from '../sculta/measure.ts';
 import { bounds } from './shapes.ts';
 
 function ordersOfEveryShape(): Order[] {
@@ -56,6 +57,8 @@ test('random designs on every blank shape cut cleanly, finished and stage by sta
         const observation = session.eval(finishedPartScript(order.blank, cuts), { strict: true });
         finished += 1;
         if (!observation.ok) failures.push(`${order.shape} finished: ${JSON.stringify(cuts)}`);
+        // The wall measurement the bench asks for must always get an answer it can read.
+        else measurePart(session, 'part', wallCheck(order.blank, cuts));
         if (design % 5 === 0) {
           session.tx('reset');
           const scripts = productionStageScripts(order.blank, cuts);

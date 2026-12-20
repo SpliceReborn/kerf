@@ -2,27 +2,14 @@
 // Runs the Sculta engine off the main thread, so cutting a part never stalls the animation.
 import { loadSculta, type ScultaEngine, type ScultaSession } from 'sculta-3d/edge';
 import wasmUrl from 'sculta-3d/sculta.wasm?url';
-import type { JobRequest, JobResponse, Measurement, Step, StepResult } from './protocol.ts';
+import type { JobRequest, JobResponse, Step, StepResult } from './protocol.ts';
+import { measurePart } from './measure.ts';
 
 let enginePromise: Promise<ScultaEngine> | null = null;
 
 function getEngine(): Promise<ScultaEngine> {
   enginePromise ??= loadSculta(fetch(wasmUrl));
   return enginePromise;
-}
-
-function measure(session: ScultaSession, part: string): Measurement {
-  const invariants = session.invariants(part);
-  const wall = session.features(part).features.wall_thickness;
-  return {
-    volume: invariants.volume,
-    thinnestWall: wall ? wall.min : null,
-    boundsMin: invariants.bbox_min,
-    boundsMax: invariants.bbox_max,
-    watertight: invariants.watertight,
-    triangles: invariants.tris,
-    pieces: invariants.components,
-  };
 }
 
 function runStep(session: ScultaSession, step: Step): StepResult {
@@ -35,7 +22,7 @@ function runStep(session: ScultaSession, step: Step): StepResult {
   if (step.glb) {
     result.glb = step.glb === 'scene' ? session.exportSceneBytes('glb') : session.exportBytes('glb', { part: step.glb });
   }
-  if (step.measure) result.measurement = measure(session, step.measure);
+  if (step.measure) result.measurement = measurePart(session, step.measure, step.walls);
   if (step.blueprint) result.blueprint = session.exportSceneSvg();
   result.milliseconds = performance.now() - started;
   return result;

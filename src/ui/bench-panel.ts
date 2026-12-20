@@ -7,7 +7,7 @@ import type { BenchProgress } from './tour.ts';
 import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
-import { blankScript, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, type Cut } from '../game/parts.ts';
+import { blankScript, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
 import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
 import { bounds, containsPoint, type Point } from '../game/shapes.ts';
 import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
@@ -614,7 +614,7 @@ export class BenchPanel {
     const order = this.order;
     const cuts = this.cuts;
     const key = this.currentKey();
-    void runSculta([{ script: finishedPartScript(order.blank, cuts), glb: 'part', measure: 'part' }], 'interactive')
+    void runSculta([{ script: finishedPartScript(order.blank, cuts), glb: 'part', measure: 'part', walls: wallCheck(order.blank, cuts) }], 'interactive')
       .then(async ([result]) => {
         if (this.order !== order) return;
         if (!result?.ok || !result.glb || !result.measurement) {

@@ -213,6 +213,81 @@ export function thinnestGap(blank: Blank, cuts: Cut[]): Gap | null {
   return best;
 }
 
+/** What Sculta is asked to measure walls between: see `wallCheck`. */
+export interface WallCheck {
+  /** Sculta scripts, one solid each: a cut, or the space around the blank. */
+  solids: string[];
+  /** Pairs of solids (indexes into `solids`) with a wall between them. */
+  pairs: Array<[number, number]>;
+}
+
+/**
+ * The walls Sculta should measure exactly, because its wall analysis samples the part and can
+ * miss a thin one:
+ * 1. cuts that overlap are one opening, and a cut through the edge joins the space around the
+ *    blank, so no wall is counted inside one opening;
+ * 2. of the walls between separate openings, the few thinnest by the bench's own estimate are
+ *    listed. The estimate only chooses them: the distance that counts is Sculta's.
+ */
+export function wallCheck(blank: Blank, cuts: Cut[], pairLimit = 4): WallCheck {
+  const ordered = machiningOrder(blank, cuts);
+  const outlines = ordered.map(cutOutline);
+  const circles = outlines.map(enclosingCircle);
+  // Opening 0 is the space around the blank; opening i + 1 is cut i.
+  const opening = Array.from({ length: outlines.length + 1 }, (_, index) => index);
+  const openingOf = (index: number): number => (opening[index] === index ? index : (opening[index] = openingOf(opening[index]!)));
+  const join = (a: number, b: number) => (opening[openingOf(a)] = openingOf(b));
+  const toEdge = circles.map(({ centre }) => distanceToOutline(centre, blank.outline));
+  outlines.forEach((outline, i) => {
+    const { centre, radius } = circles[i]!;
+    const inside = (toEdge[i]! > radius && containsPoint(blank.outline, centre)) || outline.every((p) => containsPoint(blank.outline, p));
+    if (!inside) join(i + 1, 0);
+    for (let j = i + 1; j < outlines.length; j++) {
+      const other = circles[j]!;
+      const apart = Math.hypot(centre.x - other.centre.x, centre.y - other.centre.y) - radius - other.radius;
+      if (apart < 0 && overlaps(outline, outlines[j]!)) join(i + 1, j + 1);
+    }
+  });
+  // The thinnest few, thinnest first. A pair that cannot beat the last one kept is not measured.
+  const thinnest: Array<{ distance: number; pair: [number, number] }> = [];
+  const cannotBeat = (nearest: number) => thinnest.length === pairLimit && nearest >= thinnest[pairLimit - 1]!.distance;
+  const consider = (distance: number, pair: [number, number]) => {
+    if (cannotBeat(distance)) return;
+    thinnest.push({ distance, pair });
+    thinnest.sort((a, b) => a.distance - b.distance);
+    thinnest.length = Math.min(thinnest.length, pairLimit);
+  };
+  outlines.forEach((outline, i) => {
+    const { centre, radius } = circles[i]!;
+    if (openingOf(i + 1) !== openingOf(0) && !cannotBeat(toEdge[i]! - radius)) consider(gapBetween(outline, blank.outline).distance, [0, i + 1]);
+    for (let j = i + 1; j < outlines.length; j++) {
+      if (openingOf(i + 1) === openingOf(j + 1)) continue;
+      const other = circles[j]!;
+      if (cannotBeat(Math.hypot(centre.x - other.centre.x, centre.y - other.centre.y) - radius - other.radius)) continue;
+      consider(gapBetween(outline, outlines[j]!).distance, [i + 1, j + 1]);
+    }
+  });
+  // Only the solids a pair names are sent to Sculta.
+  const used = [...new Set(thinnest.flatMap((entry) => entry.pair))].sort((a, b) => a - b);
+  const thickness = scriptNumber(blank.thickness);
+  const solidFor = (index: number): string => {
+    if (index === 0) {
+      const box = bounds(blank.outline);
+      const centre = `(${scriptNumber((box.minX + box.maxX) / 2)}, ${scriptNumber((box.minY + box.maxY) / 2)}, 0)`;
+      // The blank is cut out 2 mm proud on both faces, so no face is exactly shared.
+      return `box(${scriptNumber(box.maxX - box.minX + 40)}, ${scriptNumber(box.maxY - box.minY + 40)}, ${thickness}, z0=0, at=${centre}) | cut(extrude2d(${pointList(blank.outline)}, -2, ${scriptNumber(blank.thickness + 2)}))`;
+    }
+    // Without the small shift the cutters get: the wall is measured where the player put the cut.
+    const cut = ordered[index - 1]!;
+    if (cut.kind === 'hole') return `cyl(${scriptNumber(cut.diameter / 2)}, ${thickness}, segs=32, at=(${scriptNumber(cut.x)}, ${scriptNumber(cut.y)}, ${scriptNumber(blank.thickness / 2)}))`;
+    return `extrude2d(${pointList(outlines[index - 1]!)}, 0, ${thickness})`;
+  };
+  return {
+    solids: used.map(solidFor),
+    pairs: thinnest.map((entry) => [used.indexOf(entry.pair[0]), used.indexOf(entry.pair[1])]),
+  };
+}
+
 /** Material removed, in cubic millimetres, ignoring overlaps (good enough for timing). */
 export function removedVolume(cut: Cut, blank: Blank): number {
   return area(cutOutline(cut)) * blank.thickness;

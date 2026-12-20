@@ -5,6 +5,9 @@ production and payment, the shop, the guided tour, and sound and settings. Darre
 design on 19 Dec 2026, so these scenarios record KAI's design decisions. Darren reviewed
 section 5 on 20 Dec 2026 (5.7 changed and 5.8 was added after that); sections 1 to 4 and 6 are
 not reviewed yet.
+Wall figures changed on 21 Dec 2026 (2.1, 2.3, 5.8): the thinnest wall is now the smaller of
+Sculta's sampled wall analysis and Sculta's exact distance between openings, because the
+sampled analysis alone showed "5.0 mm" for a 2 mm wall.
 The specs in this folder automate them.
 
 - **Project:** Kerf
@@ -82,7 +85,8 @@ The specs in this folder automate them.
    - Expected: after each click Sculta cuts the hole and the weight drops
 3. Read the gauges.
    - Expected: "Weight" shows "66.1 g" and the note says "1.9 g under: +$1.72 a part"
-   - Expected: "Thinnest wall" shows "5.0 mm"
+   - Expected: "Thinnest wall" shows "4.0 mm" (the wall between the centre hole and the hole
+     above it)
    - Expected: "Profit" shows "$183"
 
 **Expected**
@@ -122,7 +126,7 @@ The specs in this folder automate them.
 
 **Expected**
 
-- "Thinnest wall" shows "2.2 mm" and its note says "Under 3 mm: too thin"
+- "Thinnest wall" shows "2.0 mm" and its note says "Under 3 mm: too thin"
 - "Make 8 on Line 1" is disabled, with the reason "A wall is thinner than the minimum"
 
 ### 2.4 Mirroring drills both sides at once, and Undo takes the pair back
@@ -422,7 +426,7 @@ undoing every cut) takes the tour back too.
 
 1. With "Drill 10 mm" chosen, click the plate 6 mm left of centre, 6 mm right of centre, and
    14 mm above centre.
-   - Expected: the weight is under 68 g, "Thinnest wall" shows "2.2 mm" and "Make 8 on Line 1"
+   - Expected: the weight is under 68 g, "Thinnest wall" shows "2.0 mm" and "Make 8 on Line 1"
      is disabled
    - Expected: the card shows "Step 5 of 8", "Keep the walls strong" and "The red line marks a
      wall thinner than 3 mm, and the client refuses that. Choose “Erase”, click a hole next to
@@ -435,6 +439,32 @@ undoing every cut) takes the tour back too.
      together leave a thin wall, and the client refuses it. Keep the thinnest wall at 3 mm or
      more.", with the button "Next"
 4. Click "Next".
+
+**Expected**
+
+- The card shows "Step 6 of 8" and "Send it to the line", and "Make 8 on Line 1" is enabled
+
+### 5.9 A part cut in two keeps the tour on step 5, with the bench's own reason
+
+- **Source:** KAI's decision, 20 Dec 2026, with 5.8: "Make" can be greyed out for reasons
+  other than a thin wall (a part cut in two, every line busy, too little cash). The tour then
+  repeats the bench's own reason instead of pointing at a button that does nothing
+- **Starting state:** a new shop, the tour at step 6 (as in 5.2: four holes drilled and "Next"
+  clicked)
+- **Writes data:** No
+- **Automated:** `tour.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. With "Drill 10 mm" chosen, drill a column of holes down the middle of the plate, from its
+   bottom edge to its top edge: click 7 mm above centre, then 8, 16 and 24 mm below centre,
+   then 21 and 26 mm above centre.
+   - Expected: "Thinnest wall" notes "The part falls apart" and "Make 8 on Line 1" is disabled
+   - Expected: the card shows "Step 5 of 8", "Not ready to make yet" and "A cut splits the
+     part in two. “Make 8 on Line 1” can be clicked once that is solved.", with no "Next"
+     button
+2. Click "Undo" twice.
 
 **Expected**
 

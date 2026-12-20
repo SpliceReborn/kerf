@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cutOutline, finishedPartScript, machiningOrder, materials, problemsWith, productionStagePart, productionStageScripts, stationTimes, thinnestGap, type Cut } from './parts.ts';
+import { cutOutline, finishedPartScript, machiningOrder, materials, problemsWith, productionStagePart, productionStageScripts, stationTimes, thinnestGap, wallCheck, type Cut } from './parts.ts';
 import { containsPoint, gapBetween, overlaps } from './shapes.ts';
 import { blankWeight } from './orders.ts';
 import { firstOrder } from './state.ts';
@@ -24,15 +24,44 @@ test('the first order can be met with four 10 mm holes', async () => {
   assert.ok((measured.thinnestWall ?? 0) >= order.minimumWall);
 });
 
+const hole = (x: number, y: number, diameter = 10): Cut => ({ kind: 'hole', x, y, diameter });
+const measureWithWalls = (cuts: Cut[]) => measurePart(finishedPartScript(order.blank, cuts), wallCheck(order.blank, cuts));
+
 test('Sculta reports a thin wall where two holes nearly touch', async () => {
-  const cuts: Cut[] = [
-    { kind: 'hole', x: -6, y: 0, diameter: 10 },
-    { kind: 'hole', x: 6, y: 0, diameter: 10 },
-  ];
-  const measured = await measurePart(finishedPartScript(order.blank, cuts));
-  assert.ok(measured.thinnestWall !== null && measured.thinnestWall < 2.5, `wall ${measured.thinnestWall}`);
+  const cuts = [hole(-6, 0), hole(6, 0)];
+  const measured = await measureWithWalls(cuts);
+  assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 2) < 0.05, `wall ${measured.thinnestWall}`);
   const gap = thinnestGap(order.blank, cuts);
   assert.ok(gap && Math.abs(gap.distance - 2) < 0.2, `marker gap ${gap?.distance}`);
+});
+
+// Sculta's wall analysis samples the surface: with this third hole it reports 5.0 mm for the
+// same 2 mm wall. The exact distance between the two holes is what catches it.
+test('a thin wall the sampled analysis misses is still measured', async () => {
+  const cuts = [hole(-6, 0), hole(6, 0), hole(0, 14)];
+  const sampledOnly = await measurePart(finishedPartScript(order.blank, cuts));
+  assert.ok((sampledOnly.thinnestWall ?? 0) > 4, `the sampled analysis now sees it: ${sampledOnly.thinnestWall}`);
+  const measured = await measureWithWalls(cuts);
+  assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 2) < 0.05, `wall ${measured.thinnestWall}`);
+});
+
+test('drilling out a thin wall removes it: holes that overlap are one opening', async () => {
+  const measured = await measureWithWalls([hole(-6, 0), hole(6, 0), hole(0, 0)]);
+  assert.ok((measured.thinnestWall ?? 0) >= order.minimumWall, `wall ${measured.thinnestWall}`);
+});
+
+test('the wall between a hole and the edge of the blank is measured', async () => {
+  // The plate's edge is at x = 42: a 10 mm hole at x = 35 leaves 2 mm.
+  const measured = await measureWithWalls([hole(35, 0)]);
+  assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 2) < 0.05, `wall ${measured.thinnestWall}`);
+  // A hole through the edge leaves no wall there to measure.
+  const through = await measureWithWalls([hole(40, 0)]);
+  assert.ok((through.thinnestWall ?? 0) >= order.minimumWall, `wall ${through.thinnestWall}`);
+});
+
+test('the four holes of the first order leave a 4 mm wall', async () => {
+  const measured = await measureWithWalls([hole(-17, 0), hole(0, 0), hole(17, 0), hole(0, 14)]);
+  assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 4) < 0.05, `wall ${measured.thinnestWall}`);
 });
 
 test('touching and overlapping cuts still cut cleanly', async () => {

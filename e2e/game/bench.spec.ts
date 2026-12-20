@@ -21,7 +21,7 @@ test('Drilling under the weight limit lets the order start', { tag: ['@plan-2.1'
   await test.step('Step 3: read the gauges', async () => {
     await expect(page.getByLabel('Weight', { exact: true })).toHaveText('66.1 g');
     await expect(page.getByText('1.9 g under: +$1.72 a part')).toBeVisible();
-    await expect(page.getByLabel('Thinnest wall')).toHaveText('5.0 mm');
+    await expect(page.getByLabel('Thinnest wall')).toHaveText('4.0 mm');
     await expect(page.getByLabel('Profit for the order')).toHaveText('$183');
   });
   await expect(make).toBeEnabled();
@@ -44,7 +44,7 @@ test('Two holes too close together leave a wall that is too thin', { tag: ['@pla
     await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
     await clickPart(page, 6, 0);
   });
-  await expect(page.getByLabel('Thinnest wall')).toHaveText('2.2 mm');
+  await expect(page.getByLabel('Thinnest wall')).toHaveText('2.0 mm');
   await expect(page.getByText('Under 3 mm: too thin')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make 8 on Line 1' })).toBeDisabled();
   await expect(page.getByText('A wall is thinner than the minimum')).toBeVisible();

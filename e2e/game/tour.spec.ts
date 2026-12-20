@@ -182,7 +182,7 @@ test('A wall that is too thin keeps the tour on step 5 until it is fixed', { tag
     await cutAt(-6, 0);
     await cutAt(6, 0);
     await cutAt(0, 14);
-    await expect(page.getByLabel('Thinnest wall')).toHaveText('2.2 mm');
+    await expect(page.getByLabel('Thinnest wall')).toHaveText('2.0 mm');
     await expect(make).toBeDisabled();
     await expectStep(page, 5, 'Keep the walls strong', 'The red line marks a wall thinner than 3 mm, and the client refuses that. Choose “Erase”, click a hole next to the red line, then drill it further away.');
     await expect(tour(page).getByRole('button', { name: 'Next' })).toHaveCount(0);
@@ -200,6 +200,30 @@ test('A wall that is too thin keeps the tour on step 5 until it is fixed', { tag
   });
   await test.step('Step 4: click Next', async () => {
     await tour(page).getByRole('button', { name: 'Next' }).click();
+  });
+  await expectStep(page, 6, ...steps.make);
+  await expect(make).toBeEnabled();
+});
+
+test('A part cut in two keeps the tour on step 5, with the bench\'s own reason', { tag: ['@plan-5.9'] }, async ({ page }) => {
+  await tourOnTheBench(page);
+  await tourAtMake(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  const make = page.getByRole('button', { name: 'Make 8 on Line 1' });
+  await test.step('Step 1: a column of holes from the bottom edge to the top edge', async () => {
+    for (const y of [7, -8, -16, -24, 21, 26]) {
+      const before = await weight.textContent();
+      await clickPart(page, 0, y);
+      await expect(weight).not.toHaveText(before ?? '');
+    }
+    await expect(page.getByText('The part falls apart')).toBeVisible();
+    await expect(make).toBeDisabled();
+    await expectStep(page, 5, 'Not ready to make yet', 'A cut splits the part in two. “Make 8 on Line 1” can be clicked once that is solved.');
+    await expect(tour(page).getByRole('button', { name: 'Next' })).toHaveCount(0);
+  });
+  await test.step('Step 2: Undo twice', async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('button', { name: 'Undo' }).click();
   });
   await expectStep(page, 6, ...steps.make);
   await expect(make).toBeEnabled();
