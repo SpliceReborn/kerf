@@ -58,7 +58,8 @@ test('captures a grown shop', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: 'Slot', exact: true }).click();
   await dragOnPart(page, [-26, -8], [-10, -8]);
   await page.getByRole('button', { name: 'Isogrid up' }).click();
-  await clickPart(page, -16, 9);
+  // 20 mm out, so the wall to the middle triangle is 3.6 mm: at 16 mm it was 0.5 mm.
+  await clickPart(page, -20, 9);
   await page.getByRole('button', { name: 'Isogrid down' }).click();
   await clickPart(page, 0, 4);
   await expect(page.getByRole('button', { name: /^Make 8 on Line 1/ })).toBeEnabled();
