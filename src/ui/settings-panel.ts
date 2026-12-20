@@ -95,6 +95,13 @@ export class SettingsPanel {
       element('p', { class: 'settings-note' }, 'Press M to turn all sound off or on'),
       keys,
       element('div', { class: 'settings-actions' }, showTour, restart),
+      // The GPL asks that whoever is sent the program is told where its source is.
+      element(
+        'p',
+        { class: 'settings-note settings-source' },
+        'Kerf is free software under the GPL, version 3 or later, built on Sculta. ',
+        element('a', { href: 'https://github.com/SpliceReborn/kerf', target: '_blank', rel: 'noopener' }, 'Source code'),
+      ),
     );
     this.root.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;

@@ -318,3 +318,13 @@ test('"Settings" lists the keys', { tag: ['@plan-6.11'] }, async ({ page }, test
   }
   for (const key of ['1 2 3 4', 'P S T Y', 'E', 'D', 'X V', 'R', 'G', 'Ctrl+Z', 'Arrows']) await expect(keys.getByText(key, { exact: true })).toBeVisible();
 });
+
+test('"Settings" says Kerf is free software and links to its source', { tag: ['@plan-6.12'] }, async ({ page }) => {
+  await openNewShop(page);
+  await settingsButton(page).click();
+  await expect(panel(page).getByText('Kerf is free software under the GPL, version 3 or later, built on Sculta.')).toBeVisible();
+  const source = panel(page).getByRole('link', { name: 'Source code' });
+  await expect(source).toBeVisible();
+  await expect(source).toHaveAttribute('href', 'https://github.com/SpliceReborn/kerf');
+  await expect(source).toHaveAttribute('target', '_blank');
+});

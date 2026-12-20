@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Kerf is a page and nothing else: Cloudflare serves the files of dist/ as they are. No
+  // Worker code runs, and nothing is stored on the server (a shop lives in the browser).
+  "name": "kerf",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "kerf.darrenseet.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

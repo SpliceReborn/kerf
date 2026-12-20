@@ -2,14 +2,22 @@
 
 ## Start here
 
-**As of** 20 Dec 2026, late afternoon. Darren came back, played, answered eight questions,
-gave three points of feedback and left again with: "keep working non stop ... you can
-expand/refine the game as you see fit. You own the codebase." The session went on from there.
-`git log` shows what is newer than this note.
+**As of** 20 Dec 2026, evening. Darren came back, played, answered eight questions, gave
+three points of feedback and left again with: "keep working non stop ... you can
+expand/refine the game as you see fit. You own the codebase." In the evening he asked for
+a push and a live deploy, and chose to go live with the source open. `git log` shows what
+is newer than this note.
 
 **State**
-- Branch `main`. Pushed up to `49a006e` (Darren said yes on 20 Dec 2026). Everything after it
-  is unpushed: ask again before pushing.
+- Branch `main`, pushed (Darren asked on 20 Dec 2026, twice). Ask before pushing again.
+- **Live at https://kerf.darrenseet.com** since the evening of 20 Dec 2026: `npm run deploy`
+  (Cloudflare static files, `wrangler.jsonc`). Ask before each later deploy.
+- **The source is public** at https://github.com/SpliceReborn/kerf under GPL-3.0-or-later
+  (`LICENSE`), Darren's decision of 20 Dec 2026 after being told the usual reading of
+  Sculta's licence and that this is not legal advice. "Settings" links to the source (plan
+  6.12). Before the repository was made public its history was checked: no secrets, no
+  private files, no client or company names; the commit address is the one already public in
+  his other repositories. From now on nothing private goes in this repository, notes included.
 - **Built after Darren played** (plan 2.12 to 2.20, detail in `notes/kerf-notes.md`, "Added on
   20 Dec 2026, after Darren played it"):
   1. Guide lines on the bench: a cut is caught when it lines up with a bolt hole, the centre
@@ -69,9 +77,6 @@ expand/refine the game as you see fit. You own the codebase." The session went o
 - New plan scenarios, all `Reviewed: no`: 2.12 to 2.20. With the 22 of the morning that is 31
   for you to read.
 
-**Not deployed**
-- Everything. Waiting on Darren's go-ahead and the licence question below.
-
 **Next steps, in order**
 1. Darren chooses the look: open `e2e-results/look-20-dec/alternatives/index.html` in a
    browser (three page colours, three message styles, laptop and phone; the folder is not in
@@ -84,17 +89,15 @@ expand/refine the game as you see fit. You own the codebase." The session went o
 3. Darren decides on balance (above).
 4. Darren listens: http://localhost:4380/sounds.html, then five minutes of play.
 5. Review with Darren: the whole plan except 5.1 to 5.6 is `Reviewed: no`.
-6. Ask Darren before pushing again.
-7. Darren's music: `notes/music-brief.md`.
-8. Only when he says so: hosting for kerf.darrenseet.com and deploy.
+6. Ask Darren before pushing or deploying again.
+7. Darren's music: `notes/music-brief.md`. No music file is shipped today (the track list is
+   empty; the music heard is made in the browser). Before a Lyria track goes live: whether
+   Lyria's terms allow it in a public game.
 
 **Waiting on Darren**
 - The look (step 1), balance (step 3), his ears (step 4).
 - His verdict on the feel of the game (`e2e/performance/plan.md`, 1.5), still open.
-- Pushing what came after `49a006e`.
-- Deploying: `sculta-3d` is GPL-3.0; serving it publicly may oblige publishing the game's code
-  under the same licence. Also whether Lyria's terms allow its music in a public game. His
-  call, with qualified advice.
+- If he wants certainty on the licence beyond the usual reading: qualified advice.
 
 **Known limits**
 - On a phone the cutting tools (ten of them) are always wider than the screen, and with

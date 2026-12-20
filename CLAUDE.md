@@ -22,6 +22,9 @@ A machine-shop game built on Sculta. Read `README.md` first; where things stand 
 - `npm run test:unit`, then `npm run test:e2e` (builds, serves on port 4382, Chrome with GPU).
 - Look runs, for judging by eye: `E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/look`.
 
-## Not decided
+## Live
 
-- Deploying: Sculta is GPL-3.0. Darren's call, with advice, before it goes public.
+- kerf.darrenseet.com, since 20 Dec 2026: `npm run deploy` (Cloudflare static files). Darren
+  asked for this deploy; ask before each later one unless he says otherwise.
+- The source is public under GPL-3.0-or-later (Darren's decision, 20 Dec 2026), because the
+  page sends Sculta, which is under that licence. Nothing private goes in this repository.

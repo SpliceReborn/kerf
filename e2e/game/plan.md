@@ -1411,6 +1411,26 @@ shop keeps them.
   - "Ctrl+Z" "Undo; with Shift, redo"
   - "Arrows" "Aim on the part (Shift: 5 mm); Enter cuts"
 
+### 6.12 "Settings" says Kerf is free software and links to its source
+
+- **Source:** Darren, 20 Dec 2026: go live with the source open. Kerf sends Sculta, which is
+  under the GPL (version 3 or later), to every visitor, so Kerf's own code is offered under
+  the same licence and the game says where to find it
+- **Starting state:** a new shop
+- **Writes data:** No
+- **Automated:** `sound.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Settings".
+
+**Expected**
+
+- At the foot of the panel: "Kerf is free software under the GPL, version 3 or later, built
+  on Sculta." with the link "Source code", which leads to
+  https://github.com/SpliceReborn/kerf and opens in a new tab
+
 ## 7. Keys and the view
 
 - **Related to:** Running the shop

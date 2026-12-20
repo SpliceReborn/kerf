@@ -65,5 +65,11 @@ To hear every sound on its own, open http://localhost:4380/sounds.html on the de
 
 ## Licence
 
-Sculta (`sculta-3d`) is GPL-3.0. Serving its WebAssembly from a public site may put licence
-obligations on this game's code. Get advice before deploying.
+Kerf is free software under the GNU General Public License, version 3 or (at your option) any
+later version: see `LICENSE`. It is built on Sculta (`sculta-3d`, GPL-3.0-or-later, by its own
+authors), which the page sends to every visitor. The game's "Settings" links to this source.
+
+## Deploy
+
+`npm run deploy` runs the unit tests, builds, and puts `dist/` on Cloudflare as static files at
+kerf.darrenseet.com (`wrangler.jsonc`). Run the browser suite first: `npm run test:e2e`.
