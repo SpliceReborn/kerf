@@ -104,6 +104,49 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - **Look runs repaired.** `growth-capture` drilled a 6 mm hole grid with the 10 mm drill, and
   its triangles left a 0.5 mm wall that the old measurement let through.
 
+## Added on 20 Dec 2026, after Darren played it
+
+His three points: he could not tell what the holes are for, whether they may go anywhere, and
+he wanted help lining holes up with the client's bolt holes.
+
+- **Guide lines** (`src/game/alignment.ts`, plan 2.12 and 2.13). The aim is caught within
+  0.8 mm of a guide (0.5 mm for the arrow keys, so a step is never swallowed); away from every
+  guide it lands on whole millimetres as before. Guides: the centre lines, each bolt hole and
+  each cut (across and up), and halfway between neighbouring bolt holes. A part whose bolts sit
+  evenly on one circle (flanges) also gets the bolt circle, a line through each bolt, a line
+  halfway between neighbours, and a circle and line for each cut made. Where two guides cross
+  near the pointer, the aim takes the crossing. Drawn as long-dashed ink lines with a small
+  cross at the aim (`BenchView.showAlignment`).
+- **Cuts are no longer always on whole millimetres.** Guide positions are kept to 0.001 mm.
+  `cutKey` still rounds to 0.1 mm, so two cuts closer than that count as the same cut.
+  `alignment.test.ts` cuts 210 guided, mirrored and repeated designs with the real engine in
+  strict mode, and a hole 0.18 mm from another.
+- **"Repeat"** (plan 2.14): each cut is made N times, evenly around the centre of the blank's
+  bounding box, 2 to 12, starting at the number of bolts on the bolt circle. Holes and slots
+  turn freely. A pocket lies square to the part, so it repeats 2 or 4 times only; an isogrid
+  triangle 2, 3 or 6 times. Other counts cut it once and the hint says so. Works together with
+  both mirrors; copies that land on the same spot are made once.
+- **The brief** (plan 2.15): under the order's figures the bench quotes the client's reason
+  for wanting the part lighter (one sentence per client, `clients` in `orders.ts`) and says
+  where cuts may go.
+  On a phone the brief shows until the first cut and not during the tour: with it the
+  weight gauge's note fell below the fold.
+- **Erasing takes copies along** while a mirror or "Repeat" is on: the cuts erased are those
+  the cut under the pointer would have been made with under the current settings.
+- **The hint line says what the last cut did** (plan 2.16): "Last cut: +$1.15 and +0.6 s a
+  part", or "Taken back: ..." after an undo or erase. Shown only when the design was under the
+  weight limit before and after; otherwise the older lines show. The plan now lists every
+  line the hint can show (they were on screen without being in the plan).
+- **One-time notes on the bench are one mechanism now** (`tips` in `bench-panel.ts`): the
+  mill note of plan 2.9 and a new one for the first round part, pointing at "Repeat" (2.17).
+  One shows at a time, the mill note first; none during the tour.
+- **On a phone the "Sculta 31.0 ms" line moved** from beside the editing tools to just above
+  the cutting tools, bottom right: "Repeat" and its count need the width.
+- **Colour and message alternatives**: `e2e/look/alternatives-capture.spec.ts` swaps page
+  colours and message styles in the open page and saves pictures; the game itself is
+  unchanged. `window.kerfTrialColours` (read in `src/render/materials.ts`) lets it colour the
+  3D scenes too.
+
 ## Sound (20 Dec 2026)
 
 - Nothing is recorded. `src/sound/sound-recipes.ts` draws 25 short sounds with oscillators and
@@ -172,6 +215,11 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   `E2E_PLAY_SECONDS` sets the length.
 - `src/game/orders.test.ts` now proves 140 orders (20 at each level), with the exact wall
   measurement and the grid on whole millimetres.
+- `src/game/alignment.test.ts`: where the aim lands near guides (plate and flange, pointer
+  and keyboard), the copies "Repeat" makes, and 210 guided, mirrored and repeated designs on
+  every blank shape cut by the real engine in strict mode.
+- `e2e/game/plan.md`: 57 scenarios after the session of 20 Dec 2026 that followed Darren's
+  play (2.12 to 2.17 added).
 - `e2e/performance/plan.md`: four speed checks, opt-in; they fail on the code before 20 Dec 2026
   (frames of 50 to 117 ms) and pass now.
 

@@ -429,6 +429,189 @@ The specs in this folder automate them.
 
 - The note does not come back
 
+### 2.12 A hole is caught by the line through the client's bolt holes, and a guide shows it
+
+- **Source:** Darren, 20 Dec 2026 ("people would like to cut it with perfect alignment,
+  balanced across the holes they put, with the existing holes where the client's bolts go:
+  could we add alignment?"); how it works is KAI's proposal. A guide is a thin dashed ink
+  line across the part. The aim is caught within 0.8 mm of a guide; away from every guide it
+  lands on whole millimetres, as before. Guides run through: the centre of the part, each
+  bolt hole, each cut already made, and halfway between neighbouring bolt holes
+- **Starting state:** a new shop, the Halden Aero order open on the bench (its bolt holes sit
+  34 mm either side of centre and 19 mm above and below)
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Move the pointer over the plate 17.4 mm left of centre and 18.3 mm above it.
+   - Expected: one guide shows, through the two upper bolt holes
+2. Click there.
+   - Expected: the hole is cut 17 mm left of centre and exactly 19 mm above it, level with
+     the bolt holes, and "Weight" shows "69.9 g"
+3. Move the pointer 16.2 mm right of centre and 18.6 mm above it, and click.
+   - Expected: the second hole is cut 16 mm right and 19 mm above: level with the first
+4. Move the pointer 0.3 mm right of centre and 0.5 mm below it.
+
+**Expected**
+
+- Two guides show, crossing at the centre of the plate
+- Away from the guides nothing changed: a click 5.3 mm right and 7.4 mm above centre cuts at
+  5 mm and 7 mm, and no guide shows
+
+### 2.13 On a round part the guides find the spot halfway between two bolts
+
+- **Source:** Darren, 20 Dec 2026 (as 2.12; his screenshot was a flange with six bolts, where
+  mirroring cannot give an even result); how it works is KAI's proposal. Only a part whose
+  bolts sit evenly on one circle gets these guides: the bolt circle itself, a line from the
+  centre through each bolt, and a line halfway between each pair of neighbours. A cut already
+  made adds its own circle and line
+- **Starting state:** a new shop with the tour skipped, and an order for a flange open on the
+  bench: 88 mm across, an 18 mm bore, six 6 mm bolts on a 72 mm circle, the first at 30
+  degrees, to weigh 86 g or less (the spec puts the order on the board through the game's test handle)
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Choose "Drill 6 mm" and move the pointer 18.3 mm right of centre and 30.9 mm above it.
+   - Expected: two guides show: the bolt circle, and a line from the centre that passes
+     halfway between two bolts
+2. Click there.
+
+**Expected**
+
+- The hole is cut on the bolt circle, 36 mm from the centre, at 60 degrees: exactly halfway
+  between the bolts at 30 and 90 degrees
+
+### 2.14 "Repeat" drills one hole as an even ring around the centre
+
+- **Source:** Darren, 20 Dec 2026 (as 2.12; he chose guide lines and repeating around the
+  centre, both); the words are KAI's proposal. The count starts at the number of bolts on the
+  part's bolt circle, or at 2 on a part without one, and goes from 2 to 12. It works together
+  with both "Mirror" buttons. Key: R
+- **Starting state:** as 2.13
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Repeat around the centre" (its name on the button is "Repeat").
+   - Expected: the button is pressed and a count beside it shows "×6", with the buttons
+     "Fewer copies" and "More copies"
+2. With "Drill 10 mm", click the part 20 mm right of centre.
+   - Expected: six holes are cut, 20 mm from the centre and 60 degrees apart, and "Weight"
+     shows "84.0 g" (it was "91.5 g")
+3. Click "Undo".
+   - Expected: all six holes are gone in one step: "Weight" shows "91.5 g"
+4. Click "Fewer copies" twice, then click the part 20 mm right of centre.
+   - Expected: the count shows "×4" and four holes are cut, 90 degrees apart
+5. Choose "Erase" and click one of the four holes.
+   - Expected: all four are erased together: while "Repeat" (or a "Mirror") is on, erasing
+     takes a cut's copies with it. The outline under the pointer shows all four before the click
+6. Click "Undo", so the four holes are back, then click "Repeat around the centre" again.
+
+**Expected**
+
+- The button is no longer pressed and the count is gone: the next click drills one hole, and
+  "Erase" takes one hole at a time again
+- Opening another order starts with "Repeat" off, as with "Mirror"
+
+**Other words the bench can show while "Repeat" is on**
+
+- With "Pocket" chosen and a count other than 2 or 4: "A pocket repeats 2 or 4 times: this
+  one is cut once"
+- With an isogrid tool chosen and a count other than 2, 3 or 6: "A triangle repeats 2, 3 or
+  6 times: this one is cut once"
+- "Fewer copies" is disabled at "×2" and "More copies" at "×12"
+
+### 2.15 The bench says why the client wants the part lighter, and where cuts may go
+
+- **Source:** Darren, 20 Dec 2026, after playing ("What is the goal of putting holes? I just
+  know that more holes = more money but take longer. Can I simply put random holes into
+  clients' metal?"); the words are KAI's proposal. Every client has one sentence of its own
+  (the list is in `src/game/orders.ts`, `clients`)
+- **Starting state:** a new shop with the tour skipped
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click the Halden Aero order.
+
+**Expected**
+
+- Under the order's figures the bench shows, as the client's words, "It flies: every gram
+  left in the part is fuel burnt."
+- After it: "Cut where you like, but keep off the dashed rings and leave 3 mm of metal
+  around every cut." (the figure is the order's minimum wall)
+- On a laptop the two sentences stay. On a phone they show until the first cut is made, and
+  not while the tour runs: the gauges need the room
+
+### 2.16 The hint line says what the last cut earned and what it cost in time
+
+- **Source:** Darren, 20 Dec 2026, after playing ("I just know that more holes = more money
+  but take longer? but how does it work?"); the words are KAI's proposal. The figures are the
+  bench's own: money a part (pay, bonus and chips sold) and seconds a part on the chosen line
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. With "Drill 10 mm", click the plate 17 mm left of centre.
+   - Expected: the hint line above the part says "1.9 g still to lose"
+2. Click the plate at the centre, then 17 mm right of centre.
+   - Expected: "Weight" shows "67.3 g" and the hint says "Every gram under the limit earns a
+     bonus. More cuts take longer": the cut that brought the part under the limit
+3. Click the plate 14 mm above centre.
+   - Expected: "Weight" shows "66.1 g" and the hint says "Last cut: +$1.15 and +0.6 s a part"
+4. Click "Undo".
+
+**Expected**
+
+- The hint says "Taken back: −$1.15 and −0.6 s a part"
+
+**Other words the hint line can show**
+
+- Before the first cut: "Tap the part to drill. Get it under 68 g" (the order's limit); with
+  "Pocket" chosen "Drag on the part to mill a pocket"; with "Slot" chosen "Drag on the part to
+  cut a slot"
+- With "Erase" chosen: "Tap a cut to remove it"
+- A cut that splits the part: "A cut splits the part: undo it or erase it"
+- A wall too thin: "The red line marks a wall that is too thin", or for cuts that overlap
+  "Overlapping cuts leave a thin sliver: move or erase one"
+- A locked tool: what unlocks it, for example "Buy the 16 mm drill in the shop"
+- A cut the engine refuses: "Sculta could not cut that there. Try a spot a millimetre away"
+
+### 2.17 The first round part points at "Repeat"
+
+- **Source:** KAI's decision, 20 Dec 2026: "Repeat" is one more button among six, and a round
+  part is where it matters. The note shows once, not while the tour runs, and after the note
+  about "Pocket" if both are due
+- **Starting state:** as 2.13 (a new shop with the tour skipped, a flange order on the board)
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Open the flange order.
+   - Expected: a note titled "Round part: try “Repeat”" says "Choose “Repeat” and drill one
+     hole: the bench copies it evenly around the centre, once for each of the client’s
+     bolts.", with the button "Got it". The "Repeat" button is ringed
+2. Click "Repeat around the centre".
+
+**Expected**
+
+- The note and the ring are gone, and they do not come back when the order is opened again
+- "Got it" does the same without turning "Repeat" on
+
 ## 3. Production and payment
 
 - **Related to:** Making an order
@@ -1101,6 +1284,7 @@ shop keeps them.
   - "P S T Y" "Pocket, slot, isogrid up and down"
   - "E" "Erase"
   - "X V" "Mirror left to right, top to bottom"
+  - "R" "Repeat around the centre"
   - "Ctrl+Z" "Undo; with Shift, redo"
   - "Arrows" "Aim on the part (Shift: 5 mm); Enter cuts"
 

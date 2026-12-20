@@ -1,0 +1,195 @@
+// Guide lines and copies around the centre: where the aim lands, and that Sculta cuts the result.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadSculta } from 'sculta-3d';
+import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround } from './alignment.ts';
+import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
+import { cutKey, finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
+import { firstOrder } from './state.ts';
+import { bounds, circle } from './shapes.ts';
+import { measurePart } from '../sculta/measure.ts';
+
+const plate = firstOrder(0).blank;
+
+/** A flange as the orders make them: a bore, and six bolts on a 36 mm circle starting at 30 degrees. */
+const flange: Blank = {
+  outline: circle({ x: 0, y: 0 }, 44, 64),
+  thickness: 6,
+  material: 'aluminium',
+  boltHoles: [
+    { x: 0, y: 0, diameter: 18 },
+    ...[0, 1, 2, 3, 4, 5].map((index) => {
+      const angle = (index / 6) * Math.PI * 2 + Math.PI / 6;
+      return { x: Math.round(36 * Math.cos(angle) * 100) / 100, y: Math.round(36 * Math.sin(angle) * 100) / 100, diameter: 6 };
+    }),
+  ],
+};
+
+const pointerReach = 0.8;
+
+test('on the plate the aim is caught by the line through two bolt holes and by the centre lines', () => {
+  // The bolts sit 19 mm above centre: the grid alone would give 18.
+  const level = aimWithGuides(plate, [], { x: -17.4, y: 18.3 }, pointerReach);
+  assert.deepEqual(level.point, { x: -17, y: 19 });
+  assert.equal(level.guides.length, 1);
+  const upright = aimWithGuides(plate, [], { x: 0.4, y: 9.3 }, pointerReach);
+  assert.deepEqual(upright.point, { x: 0, y: 9 });
+  assert.equal(upright.guides.length, 1);
+  const centre = aimWithGuides(plate, [], { x: 0.3, y: -0.5 }, pointerReach);
+  assert.deepEqual(centre.point, { x: 0, y: 0 });
+  assert.equal(centre.guides.length, 2);
+});
+
+test('away from every guide the aim is the nearest whole millimetre, as before', () => {
+  const aim = aimWithGuides(plate, [], { x: 5.3, y: 7.4 }, pointerReach);
+  assert.deepEqual(aim, { point: { x: 5, y: 7 }, guides: [] });
+  // The points the plan drills on the first order stay where they were.
+  for (const [x, y] of [[-17, 0], [0, 0], [17, 0], [0, 14], [-17, 14]] as const) {
+    assert.deepEqual(aimWithGuides(plate, [], { x: x + 0.0001, y: y - 0.0001 }, pointerReach).point, { x, y });
+  }
+});
+
+test('a cut already made is something to line up with', () => {
+  const cuts: Cut[] = [{ kind: 'hole', x: -17, y: 5, diameter: 10 }];
+  const aim = aimWithGuides(plate, cuts, { x: 16.2, y: 5.6 }, pointerReach);
+  assert.deepEqual(aim.point, { x: 16, y: 5 });
+  assert.equal(aim.guides.length, 1);
+});
+
+test('only evenly spaced bolts on one circle count as a bolt circle', () => {
+  assert.equal(boltCircleOf(plate), null);
+  const ring = boltCircleOf(flange)!;
+  assert.ok(Math.abs(ring.radius - 36) < 0.01);
+  assert.equal(ring.angles.length, 6);
+});
+
+test('on a flange the aim is caught halfway between two bolts, on the bolt circle', () => {
+  const aim = aimWithGuides(flange, [], { x: 18.3, y: 30.9 }, pointerReach);
+  // 60 degrees, 36 mm out: between the bolts at 30 and 90 degrees.
+  assert.ok(Math.abs(aim.point.x - 18) < 0.002 && Math.abs(aim.point.y - 31.177) < 0.002, JSON.stringify(aim.point));
+  assert.deepEqual(aim.guides.map((guide) => guide.kind).sort(), ['circle', 'line']);
+  // Along the same ray but off the circle: held to the ray, a whole number of millimetres out.
+  const onRay = aimWithGuides(flange, [], { x: 10.2, y: 17.1 }, pointerReach);
+  assert.ok(Math.abs(Math.hypot(onRay.point.x, onRay.point.y) - 20) < 0.002, JSON.stringify(onRay.point));
+});
+
+test('the keyboard, a millimetre a step, is caught only when it stands next to a guide', () => {
+  const reach = 0.5;
+  assert.deepEqual(aimWithGuides(plate, [], { x: -17, y: 18 }, reach).point, { x: -17, y: 18 });
+  assert.deepEqual(aimWithGuides(plate, [], { x: -17, y: 19 }, reach).guides.length, 1);
+  // The bolt at 30 degrees sits at 31.18 across: 31 is next to it, 30 is not.
+  assert.equal(aimWithGuides(flange, [], { x: 31, y: 5 }, reach).point.x, 31.18);
+  assert.equal(aimWithGuides(flange, [], { x: 30, y: 5 }, reach).point.x, 30);
+});
+
+test('copies around the centre are evenly spaced, and a cut at the centre is made once', () => {
+  const hole: Cut = { kind: 'hole', x: 20, y: 0, diameter: 10 };
+  const copies = copiesAround(hole, { x: 0, y: 0 }, 6);
+  assert.equal(copies.length, 6);
+  assert.equal(new Set(copies.map(cutKey)).size, 6);
+  for (const copy of copies) assert.ok(copy.kind === 'hole' && Math.abs(Math.hypot(copy.x, copy.y) - 20) < 0.002);
+  assert.deepEqual(copies[3], { kind: 'hole', x: -20, y: 0, diameter: 10 });
+  const atCentre = copiesAround({ kind: 'hole', x: 0, y: 0, diameter: 10 }, { x: 0, y: 0 }, 6);
+  assert.equal(new Set(atCentre.map(cutKey)).size, 1);
+});
+
+test('pockets and triangles repeat only where the turned copy is a cut the mill can make', () => {
+  const pocket: Cut = { kind: 'pocket', x: 20, y: 0, width: 14, height: 10 };
+  assert.equal(canRepeat(pocket, 3), false);
+  assert.deepEqual(copiesAround(pocket, { x: 0, y: 0 }, 3), [pocket]);
+  assert.deepEqual(copiesAround(pocket, { x: 0, y: 0 }, 4)[1], { kind: 'pocket', x: 0, y: 20, width: 10, height: 14 });
+  const triangle: Cut = { kind: 'triangle', x: 0, y: 20, side: 20, flipped: false };
+  assert.equal(canRepeat(triangle, 4), false);
+  assert.deepEqual(copiesAround(triangle, { x: 0, y: 0 }, 6).map((copy) => copy.kind === 'triangle' && copy.flipped), [false, true, false, true, false, true]);
+  assert.deepEqual(copiesAround(triangle, { x: 0, y: 0 }, 3).map((copy) => copy.kind === 'triangle' && copy.flipped), [false, false, false]);
+});
+
+function ordersOfEveryShape(): Order[] {
+  const found = new Map<ShapeName, Order>();
+  for (let seed = 1; found.size < 7 && seed < 500; seed++) {
+    const order = generateOrder(seed * 31, { level: 6, materials: ['aluminium', 'steel', 'brass', 'titanium'], now: 0, payBonus: 0 });
+    if (!found.has(order.shape)) found.set(order.shape, order);
+  }
+  return [...found.values()];
+}
+
+/** Cuts as the bench places them: aimed through the guides, mirrored and repeated, never the same cut twice. */
+function guidedDesign(order: Order, random: () => number): Cut[] {
+  const box = bounds(order.blank.outline);
+  const centre = centreOf(order.blank);
+  const cuts: Cut[] = [];
+  const clicks = 1 + Math.floor(random() * 5);
+  for (let click = 0; click < clicks; click++) {
+    const pointer = { x: box.minX + random() * (box.maxX - box.minX), y: box.minY + random() * (box.maxY - box.minY) };
+    const at = aimWithGuides(order.blank, cuts, pointer, pointerReach).point;
+    const pick = random();
+    let cut: Cut;
+    if (pick < 0.55) cut = { kind: 'hole', ...at, diameter: [6, 10, 16][Math.floor(random() * 3)]! };
+    else if (pick < 0.7) cut = { kind: 'pocket', ...at, width: 14, height: 10 };
+    else if (pick < 0.85) cut = { kind: 'slot', x1: at.x - 8, y1: at.y, x2: at.x + 8, y2: at.y, width: 8 };
+    else cut = { kind: 'triangle', ...at, side: 20, flipped: random() < 0.5 };
+    let copies: Cut[] = [cut];
+    if (random() < 0.3 && cut.kind !== 'slot') copies.push({ ...cut, x: 2 * centre.x - (cut as { x: number }).x });
+    if (random() < 0.7) {
+      const count = 2 + Math.floor(random() * 11);
+      copies = copies.flatMap((copy) => copiesAround(copy, centre, count));
+    }
+    const allowed = problemsWith(order.blank, copies, order.minimumWall);
+    copies.forEach((copy, index) => {
+      if (allowed.some((problem) => problem.cutIndex === index)) return;
+      if (!cuts.some((existing) => cutKey(existing) === cutKey(copy))) cuts.push(copy);
+    });
+  }
+  return cuts;
+}
+
+test('designs aimed with the guides and repeated around the centre cut cleanly on every blank shape', async () => {
+  const engine = await loadSculta();
+  const random = seededRandom(20261220);
+  const failures: string[] = [];
+  let finished = 0;
+  for (const order of ordersOfEveryShape()) {
+    for (let design = 0; design < 30; design++) {
+      const cuts = guidedDesign(order, random);
+      const session = engine.createSession();
+      try {
+        const observation = session.eval(finishedPartScript(order.blank, cuts), { strict: true });
+        finished += 1;
+        if (!observation.ok) failures.push(`${order.shape} finished: ${JSON.stringify(cuts)}`);
+        else measurePart(session, 'part', wallCheck(order.blank, cuts));
+        if (design % 5 === 0) {
+          session.tx('reset');
+          for (const [index, script] of productionStageScripts(order.blank, cuts).entries()) {
+            const stage = session.eval(script, { strict: true });
+            if (!stage.ok || session.invariants(productionStagePart(index)).volume <= 0) {
+              failures.push(`${order.shape} stage ${index}: ${JSON.stringify(cuts)}`);
+              break;
+            }
+          }
+        }
+      } catch (error) {
+        failures.push(`${order.shape} threw ${String(error).slice(0, 120)}: ${JSON.stringify(cuts)}`);
+      } finally {
+        session.free();
+      }
+    }
+  }
+  assert.ok(finished >= 200, `ran ${finished} finished parts`);
+  assert.deepEqual(failures, []);
+});
+
+test('a hole on a guide a fraction of a millimetre from a hole on the grid still cuts', async () => {
+  // The bolt at 30 degrees gives a guide at 31.18 across; 31 is the grid's nearest point.
+  const cuts: Cut[] = [
+    { kind: 'hole', x: 31, y: 0, diameter: 6 },
+    { kind: 'hole', x: 31.18, y: 0, diameter: 6 },
+  ];
+  const engine = await loadSculta();
+  const session = engine.createSession();
+  try {
+    assert.ok(session.eval(finishedPartScript(flange, cuts), { strict: true }).ok);
+    assert.ok(measurePart(session, 'part', wallCheck(flange, cuts)).volume > 0);
+  } finally {
+    session.free();
+  }
+});

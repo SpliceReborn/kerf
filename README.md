@@ -29,7 +29,9 @@ npm run build        # static site in dist/
 
 1. Open an order card. The bench shows the client's blank and their bolt holes (dashed rings).
 2. Pick a tool and click the part: drills cut holes; with a mill, drag to cut pockets and slots.
-   Mirror buttons cut both sides at once. Right-drag or two fingers turn the view. With the
+   Mirror buttons cut both sides at once; "Repeat" cuts an even ring around the centre. Guide
+   lines catch a cut that lines up with a bolt hole, the centre or another cut. Right-drag or
+   two fingers turn the view. With the
    keyboard: Tab to the part, arrow keys aim (Shift for 5 mm), Enter cuts, Delete erases.
 3. Get under the weight limit without any wall thinner than the minimum. The gauges show
    Sculta's measurement, the time per part (the slowest machine sets the pace) and the profit.

@@ -8,30 +8,32 @@ export type ShapeName = 'plate' | 'flange' | 'link' | 'bracket' | 'gusset' | 'le
 
 export interface Client {
   name: string;
+  /** Why this client wants the part lighter, in the client's words: shown on the bench. */
+  reason: string;
   /** Monogram colour on the order card. */
   colour: string;
 }
 
 // Invented names: plain words, so none should read as a real company.
 export const clients: Client[] = [
-  { name: 'Halden Aero', colour: '#2c4c9c' },
-  { name: 'Moro Cycles', colour: '#b5462a' },
-  { name: 'Brightwater Pumps', colour: '#2a7f8f' },
-  { name: 'Kestrel Drones', colour: '#4a5a2c' },
-  { name: 'Ostra Marine', colour: '#1f5f7a' },
-  { name: 'Lumen Robotics', colour: '#7a4aa0' },
-  { name: 'Tamarind Rail', colour: '#9a5a1a' },
-  { name: 'Corvid Instruments', colour: '#33363d' },
-  { name: 'Selby Audio', colour: '#a0304a' },
-  { name: 'Nimbus Orbital', colour: '#3a6ab0' },
-  { name: 'Ferro & Daughters', colour: '#6a4a3a' },
-  { name: 'Pemberton Clocks', colour: '#8a6a2a' },
-  { name: 'Arcadia Lifts', colour: '#4a7a5a' },
-  { name: 'Juniper Medical', colour: '#2a8a6a' },
-  { name: 'Sora Optics', colour: '#5a5aa0' },
-  { name: 'Bramble Tractors', colour: '#6a7a2a' },
-  { name: 'Vantage Racing', colour: '#c0502a' },
-  { name: 'Petrel Yachts', colour: '#2a5a8a' },
+  { name: 'Halden Aero', reason: 'It flies: every gram left in the part is fuel burnt.', colour: '#2c4c9c' },
+  { name: 'Moro Cycles', reason: 'A rider pedals this uphill: lighter is faster.', colour: '#b5462a' },
+  { name: 'Brightwater Pumps', reason: 'It spins all day: less metal takes less power.', colour: '#2a7f8f' },
+  { name: 'Kestrel Drones', reason: 'Every gram off the frame is more time in the air.', colour: '#4a5a2c' },
+  { name: 'Ostra Marine', reason: 'Weight high on a boat makes it roll: keep it light.', colour: '#1f5f7a' },
+  { name: 'Lumen Robotics', reason: 'The arm lifts its own parts: a lighter arm moves faster.', colour: '#7a4aa0' },
+  { name: 'Tamarind Rail', reason: 'A thousand of these ride on every train: the grams add up.', colour: '#9a5a1a' },
+  { name: 'Corvid Instruments', reason: 'It is carried up mountains: light gear gets used.', colour: '#33363d' },
+  { name: 'Selby Audio', reason: 'A lighter arm follows the record better.', colour: '#a0304a' },
+  { name: 'Nimbus Orbital', reason: 'A launch is paid for by the gram.', colour: '#3a6ab0' },
+  { name: 'Ferro & Daughters', reason: 'Our racing karts win by grams.', colour: '#6a4a3a' },
+  { name: 'Pemberton Clocks', reason: 'A lighter wheel keeps better time.', colour: '#8a6a2a' },
+  { name: 'Arcadia Lifts', reason: 'The lift carries its own weight on every trip.', colour: '#4a7a5a' },
+  { name: 'Juniper Medical', reason: 'A nurse holds this all day: lighter is kinder.', colour: '#2a8a6a' },
+  { name: 'Sora Optics', reason: 'A light mount shakes less, and the picture stays sharp.', colour: '#5a5aa0' },
+  { name: 'Bramble Tractors', reason: 'Less metal sinks less into wet ground.', colour: '#6a7a2a' },
+  { name: 'Vantage Racing', reason: 'Races are won by the grams left in the workshop.', colour: '#c0502a' },
+  { name: 'Petrel Yachts', reason: 'A lighter boat sails in less wind.', colour: '#2a5a8a' },
 ];
 
 export interface Order {

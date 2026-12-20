@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createStudioEnvironment } from './studio-environment.ts';
 import { disposeEdgesOfPart, edgesOfPart, palette, partEdgeMaterial, stockMaterials } from './materials.ts';
 import type { Blank, MaterialName } from '../game/parts.ts';
+import type { Guide } from '../game/alignment.ts';
 import { bounds, circle, type Gap, type Point, type Polygon } from '../game/shapes.ts';
 
 const inkColour = new THREE.Color('#2c4c9c');
@@ -16,6 +17,8 @@ const ghostMaterials = {
   allowed: new THREE.LineBasicMaterial({ color: inkColour, depthTest: false, transparent: true }),
   refused: new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true }),
 };
+// Long dashes, as a drawing's centre lines: told apart from the short dashes of the bolt rings.
+const alignmentMaterial = new THREE.LineDashedMaterial({ color: inkColour, dashSize: 3.2, gapSize: 1.3, transparent: true, opacity: 0.85, depthTest: false });
 const thinWallLineMaterial = new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true });
 const thinWallDotMaterial = new THREE.MeshBasicMaterial({ color: warningColour, depthTest: false });
 const thinWallDot = new THREE.CircleGeometry(0.7, 16);
@@ -33,7 +36,7 @@ function paperTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const context = canvas.getContext('2d')!;
-  context.fillStyle = '#efece5';
+  context.fillStyle = `#${palette.sheet.getHexString()}`;
   context.fillRect(0, 0, size, size);
   // One texture repeat is 50 mm: fine lines every 5 mm, heavier every 10.
   for (let i = 0; i <= 10; i++) {
@@ -79,6 +82,7 @@ export class BenchView {
   private edges = new THREE.LineSegments(undefined, partEdgeMaterial);
   private guides = new THREE.Group();
   private ghost = new THREE.Group();
+  private alignment = new THREE.Group();
   private marker = new THREE.Group();
   private thickness = 6;
   private raycaster = new THREE.Raycaster();
@@ -99,7 +103,7 @@ export class BenchView {
     this.canvas.classList.add('bench-canvas');
     container.appendChild(this.canvas);
 
-    this.scene.background = new THREE.Color('#efece5');
+    this.scene.background = palette.sheet.clone();
     this.scene.environment = createStudioEnvironment(this.renderer);
     this.scene.environmentIntensity = 0.55;
     const sun = new THREE.DirectionalLight('#fff1dc', 2.6);
@@ -122,7 +126,7 @@ export class BenchView {
     this.part.castShadow = true;
     this.part.receiveShadow = true;
     this.part.add(this.edges);
-    this.scene.add(this.part, this.guides, this.ghost, this.marker);
+    this.scene.add(this.part, this.guides, this.alignment, this.ghost, this.marker);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     // Pointer drags belong to the tools; the camera turns with the right button or two fingers.
@@ -192,6 +196,32 @@ export class BenchView {
 
   clearGhost(): void {
     clearGroup(this.ghost);
+    clearGroup(this.alignment);
+  }
+
+  /** The guides the aim is caught by, with a small cross where the cut's centre lands. */
+  showAlignment(guides: Guide[], at: Point): void {
+    clearGroup(this.alignment);
+    if (guides.length === 0) return;
+    const height = this.thickness + 0.08;
+    const line = (from: Point, to: Point, material: THREE.LineBasicMaterial | THREE.LineDashedMaterial) => {
+      const object = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(from.x, height, -from.y), new THREE.Vector3(to.x, height, -to.y)]), material);
+      object.computeLineDistances();
+      object.renderOrder = 9;
+      this.alignment.add(object);
+    };
+    for (const guide of guides) {
+      if (guide.kind === 'line') line(guide.from, guide.to, alignmentMaterial);
+      else this.alignment.add(outlineObject(circle(guide.centre, guide.radius, 96), height, alignmentMaterial));
+    }
+    const arm = 1.4;
+    line({ x: at.x - arm, y: at.y }, { x: at.x + arm, y: at.y }, ghostMaterials.allowed);
+    line({ x: at.x, y: at.y - arm }, { x: at.x, y: at.y + arm }, ghostMaterials.allowed);
+  }
+
+  /** How many guides show, for the specs. */
+  alignmentCount(): number {
+    return Math.max(0, this.alignment.children.length - 2);
   }
 
   /** A red dimension line across the thinnest wall, with end ticks. */

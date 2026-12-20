@@ -8,6 +8,7 @@ import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
 import { blankScript, cutKey, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
+import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, type Guide } from '../game/alignment.ts';
 import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
 import { bounds, containsPoint, type Point } from '../game/shapes.ts';
 import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, secondsToMake, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
@@ -46,8 +47,26 @@ const toolButtons: ToolButton[] = [
   { tool: { kind: 'erase' }, label: 'Erase', key: 'e', icon: icons.erase, locked: () => null },
 ];
 
-/** In `state.coached` once the tip about the mill tools has been read or acted on. */
-const millTipSeen = 'tip-mill';
+/**
+ * Notes the bench shows once each, the first time they apply:
+ * 1. mill: a line has a mill, and nothing else says that pockets are dragged;
+ * 2. repeat: the part is round, where "Repeat" gives the even ring that mirroring cannot.
+ */
+type TipName = 'mill' | 'repeat';
+const tips: Record<TipName, { seen: string; label: string; title: string; text: string }> = {
+  mill: {
+    seen: 'tip-mill',
+    label: 'New tool',
+    title: 'New tool: Pocket',
+    text: 'Your line has a mill. Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and takes the mill longer.',
+  },
+  repeat: {
+    seen: 'tip-repeat',
+    label: 'Tip',
+    title: 'Round part: try “Repeat”',
+    text: 'Choose “Repeat” and drill one hole: the bench copies it evenly around the centre, once for each of the client’s bolts.',
+  },
+};
 const phoneLayout = window.matchMedia('(max-width: 760px)');
 
 /** The stations in the time chart, in line order. */
@@ -55,6 +74,15 @@ const stationLabels = ['Saw', 'Drill', 'Mill', 'Check', 'Pack'];
 
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 const snap = (value: number, step = 1) => Math.round(value / step) * step;
+
+/** How near a guide catches the aim, in millimetres: about six pixels under a pointer. */
+const pointerReach = 0.8;
+/** The arrow keys step whole millimetres: only a guide closer than the next step catches them. */
+const keyboardReach = 0.5;
+/** A plus sign for a gain; losses already carry their minus. */
+const signed = (figure: string) => (/^[−-]/.test(figure) ? figure.replace(/^-/, '−') : `+${figure}`);
+const fewestCopies = 2;
+const mostCopies = 12;
 
 interface Measured {
   weight: number;
@@ -89,6 +117,15 @@ export class BenchPanel {
   private tool: Tool = { kind: 'drill', diameter: 10 };
   private mirrorX = false;
   private mirrorY = false;
+  /** "Repeat": each cut is made this many times, evenly around the centre. */
+  private repeating = false;
+  private copies = fewestCopies;
+  /** The guides that caught the last aim. */
+  private guides: Guide[] = [];
+  private shownTip: TipName | null = null;
+  /** Money and time a part of the last measured design, and what the change before it did to them. */
+  private lastFigures: { key: string; cuts: number; earned: number | null; seconds: number } | null = null;
+  private lastChange: string | null = null;
   private measured: Measured | null = null;
   private evaluating = false;
   private evaluateAgain = false;
@@ -176,16 +213,11 @@ export class BenchPanel {
     ui.hint = element('p', { class: 'bench-hint', 'aria-live': 'polite' });
     ui.wallLabel = element('div', { class: 'wall-label', hidden: true });
     ui.sculta = element('p', { class: 'sculta-time' });
-    // Shown once, the first time a line has a mill: nothing else says that pockets are dragged.
     const gotIt = element('button', { type: 'button', class: 'tour-primary' }, 'Got it');
-    gotIt.addEventListener('click', () => this.finishMillTip());
-    ui.millTip = element(
-      'aside',
-      { class: 'mill-tip', 'aria-label': 'New tool', hidden: true },
-      element('b', {}, 'New tool: Pocket'),
-      element('p', {}, 'Your line has a mill. Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and takes the mill longer.'),
-      gotIt,
-    );
+    gotIt.addEventListener('click', () => this.shownTip && this.finishTip(this.shownTip));
+    ui.tipTitle = element('b', {});
+    ui.tipText = element('p', {});
+    ui.tip = element('aside', { class: 'bench-tip', hidden: true }, ui.tipTitle, ui.tipText, gotIt);
     const tools = element('div', { class: 'bench-tools', role: 'toolbar', 'aria-label': 'Tools' });
     for (const button of toolButtons) {
       const node = element('button', { type: 'button', class: 'tool', 'aria-label': button.label, 'aria-pressed': 'false', title: `${button.label} (${button.key.toUpperCase()})` });
@@ -198,21 +230,28 @@ export class BenchPanel {
     ui.mirrorX.append(svg(icons.mirrorX), element('span', { class: 'tool-name' }, 'Mirror'));
     ui.mirrorY = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror top to bottom', 'aria-pressed': 'false', title: 'Mirror top to bottom (V)' });
     ui.mirrorY.append(svg(icons.mirrorY), element('span', { class: 'tool-name' }, 'Mirror'));
+    ui.repeat = element('button', { type: 'button', class: 'tool', 'aria-label': 'Repeat around the centre', 'aria-pressed': 'false', title: 'Repeat around the centre (R)' });
+    ui.repeat.append(svg(icons.around), element('span', { class: 'tool-name' }, 'Repeat'));
+    ui.fewer = element('button', { type: 'button', class: 'copies-step', 'aria-label': 'Fewer copies' }, '−');
+    ui.more = element('button', { type: 'button', class: 'copies-step', 'aria-label': 'More copies' }, '+');
+    ui.copies = element('output', { class: 'copies-count', 'aria-label': 'Copies around the centre' });
+    ui.copiesGroup = element('div', { class: 'copies', role: 'group', 'aria-label': 'Copies around the centre', hidden: true }, ui.fewer, ui.copies, ui.more);
     ui.undo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)' });
     ui.undo.append(svg(icons.undo), element('span', { class: 'tool-name' }, 'Undo'));
     ui.redo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Redo', title: 'Redo (Ctrl+Shift+Z)' });
     ui.redo.append(svg(icons.redo), element('span', { class: 'tool-name' }, 'Redo'));
     ui.clear = element('button', { type: 'button', class: 'tool', 'aria-label': 'Clear all cuts', title: 'Clear all cuts' });
     ui.clear.append(svg(icons.clear), element('span', { class: 'tool-name' }, 'Clear'));
-    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.undo, ui.redo, ui.clear);
-    stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta, ui.millTip);
+    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.repeat, ui.copiesGroup, ui.undo, ui.redo, ui.clear);
+    stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta, ui.tip);
 
     ui.title = element('h2', { id: 'bench-title', class: 'title-client' });
     ui.monogram = element('span', { class: 'monogram', 'aria-hidden': 'true' });
     ui.spec = element('dl', { class: 'title-block' });
+    ui.brief = element('p', { class: 'brief' });
     ui.close = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the bench' });
     ui.close.append(svg(icons.close));
-    const header = element('header', { class: 'bench-header' }, ui.monogram, element('div', {}, ui.title, ui.spec), ui.close);
+    const header = element('header', { class: 'bench-header' }, ui.monogram, element('div', {}, ui.title, ui.spec, ui.brief), ui.close);
 
     ui.weightValue = element('output', { class: 'gauge-value', 'aria-label': 'Weight' });
     ui.weightNote = element('p', { class: 'gauge-note' });
@@ -272,11 +311,14 @@ export class BenchPanel {
     canvas.setAttribute('aria-label', 'The part: arrow keys aim, Enter cuts, Delete erases');
     canvas.addEventListener('focus', () => {
       this.keyboardPoint ??= this.order ? this.blankCentre() : null;
-      if (this.keyboardPoint) this.showGhostAt(this.keyboardPoint);
+      if (this.keyboardPoint) this.showGhostAt(this.aim(this.keyboardPoint, keyboardReach));
     });
     canvas.addEventListener('keydown', (event) => this.aimWithKeys(event));
     ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
     ui.mirrorY!.addEventListener('click', () => this.toggleMirror('y'));
+    ui.repeat!.addEventListener('click', () => this.toggleRepeat());
+    ui.fewer!.addEventListener('click', () => this.changeCopies(-1));
+    ui.more!.addEventListener('click', () => this.changeCopies(1));
     ui.undo!.addEventListener('click', () => this.undo());
     ui.redo!.addEventListener('click', () => this.redo());
     ui.clear!.addEventListener('click', () => {
@@ -310,6 +352,7 @@ export class BenchPanel {
     const key = event.key.toLowerCase();
     if (key === 'x') this.toggleMirror('x');
     else if (key === 'v') this.toggleMirror('y');
+    else if (key === 'r') this.toggleRepeat();
     const button = toolButtons.find((b) => b.key === key);
     if (button) this.chooseTool(button);
   }
@@ -323,6 +366,12 @@ export class BenchPanel {
     this.makeBlocked = null;
     // Every order starts the same way: mirroring left on from the last one would double each cut unasked.
     this.mirrorX = this.mirrorY = false;
+    this.repeating = false;
+    this.lastFigures = null;
+    this.lastChange = null;
+    // One copy between each pair of bolts is the pattern a flange asks for.
+    this.copies = boltCircleOf(order.blank)?.angles.length ?? fewestCopies;
+    this.guides = [];
     this.chosenLine = null;
     this.cuts = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
     this.root.hidden = false;
@@ -346,6 +395,11 @@ export class BenchPanel {
         ['Pay', money(order.payPerPart)],
         ['Due', duration(order.allowedSeconds)],
       ]),
+    );
+    // The reason for the cuts and the rules for placing them, where the player reads the order.
+    ui.brief!.replaceChildren(
+      element('q', {}, client.reason),
+      ` Cut where you like, but keep off the dashed rings and leave ${millimetres(order.minimumWall)} of metal around every cut.`,
     );
     this.view.showBlank(order.blank, order.minimumWall);
     this.view.start();
@@ -379,35 +433,67 @@ export class BenchPanel {
       return;
     }
     this.tool = button.tool;
-    this.refreshTools();
+    // The whole bench, not the tools alone: the hint line depends on the tool.
+    this.refresh();
     if (this.lastPointer) this.showGhostAt(this.lastPointer);
   }
 
-  private finishMillTip(): void {
-    if (!this.state.coached.includes(millTipSeen)) this.state.coached.push(millTipSeen);
-    this.showMillTip(false);
+  private finishTip(name: TipName): void {
+    if (!this.state.coached.includes(tips[name].seen)) this.state.coached.push(tips[name].seen);
+    this.showTip(this.tipDue());
+  }
+
+  /** The note to show now: none during the tour, and one at a time. */
+  private tipDue(): TipName | null {
+    if (!this.order || tourIsRunning(this.state)) return null;
+    const unread = (name: TipName) => !this.state.coached.includes(tips[name].seen);
+    if (anyMill(this.state) && unread('mill')) return 'mill';
+    if (boltCircleOf(this.order.blank) && unread('repeat')) return 'repeat';
+    return null;
   }
 
   /**
    * The tip never lies over the part, where it would take the clicks meant for cutting: it
-   * sits in the stage's top left corner, or in the side panel on a phone, and "Pocket" is ringed.
+   * sits in the stage's top left corner, or in the side panel on a phone, and the button it is
+   * about is ringed.
    */
-  private showMillTip(show: boolean): void {
-    const tip = this.elements.millTip!;
+  private showTip(name: TipName | null): void {
+    const tip = this.elements.tip!;
+    const show = name !== null;
+    if (name && name !== this.shownTip) {
+      tip.setAttribute('aria-label', tips[name].label);
+      this.elements.tipTitle!.textContent = tips[name].title;
+      this.elements.tipText!.textContent = tips[name].text;
+    }
     const home = phoneLayout.matches ? this.elements.tourSlot! : this.elements.stageArea!;
     if (show && tip.parentElement !== home) home.append(tip);
-    const appears = show && tip.hidden;
+    const appears = show && (tip.hidden || name !== this.shownTip);
+    this.shownTip = name;
     tip.hidden = !show;
     // On a phone the side panel scrolls under the Make button: bring the whole tip into view.
     if (appears && phoneLayout.matches) requestAnimationFrame(() => tip.scrollIntoView({ block: 'start' }));
     const pocket = [...this.toolElements].find(([button]) => button.tool.kind === 'pocket')?.[1];
-    pocket?.toggleAttribute('data-tip-ring', show);
+    pocket?.toggleAttribute('data-tip-ring', name === 'mill');
+    this.elements.repeat!.toggleAttribute('data-tip-ring', name === 'repeat');
   }
 
   private toggleMirror(axis: 'x' | 'y'): void {
     if (axis === 'x') this.mirrorX = !this.mirrorX;
     else this.mirrorY = !this.mirrorY;
     this.refreshTools();
+    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+  }
+
+  private toggleRepeat(): void {
+    this.repeating = !this.repeating;
+    if (this.repeating) this.finishTip('repeat');
+    this.refresh();
+    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+  }
+
+  private changeCopies(change: number): void {
+    this.copies = Math.min(mostCopies, Math.max(fewestCopies, this.copies + change));
+    this.refresh();
     if (this.lastPointer) this.showGhostAt(this.lastPointer);
   }
 
@@ -421,7 +507,12 @@ export class BenchPanel {
     }
     this.elements.mirrorX!.setAttribute('aria-pressed', String(this.mirrorX));
     this.elements.mirrorY!.setAttribute('aria-pressed', String(this.mirrorY));
-    this.showMillTip(anyMill(this.state) && !this.state.coached.includes(millTipSeen) && !tourIsRunning(this.state));
+    this.elements.repeat!.setAttribute('aria-pressed', String(this.repeating));
+    this.elements.copiesGroup!.hidden = !this.repeating;
+    this.elements.copies!.textContent = `×${this.copies}`;
+    (this.elements.fewer as HTMLButtonElement).disabled = this.copies <= fewestCopies;
+    (this.elements.more as HTMLButtonElement).disabled = this.copies >= mostCopies;
+    this.showTip(this.tipDue());
     (this.elements.undo as HTMLButtonElement).disabled = this.history.length === 0;
     (this.elements.redo as HTMLButtonElement).disabled = this.undone.length === 0;
     (this.elements.clear as HTMLButtonElement).disabled = this.cuts.length === 0;
@@ -430,8 +521,24 @@ export class BenchPanel {
   // -------------------------------------------------------------------------------------------
   // Cutting
 
-  private snapped(point: Point): Point {
-    return { x: snap(point.x), y: snap(point.y) };
+  /**
+   * Where a cut lands for a pointer at `point`: on a guide when one is near, else on whole
+   * millimetres. Erasing and the far corner of a dragged pocket have nothing to line up.
+   */
+  private aim(point: Point, reach = pointerReach): Point {
+    const free = this.tool.kind === 'erase' || (this.tool.kind === 'pocket' && this.dragStart !== null);
+    if (!this.order || free) {
+      this.guides = [];
+      return { x: snap(point.x), y: snap(point.y) };
+    }
+    const aim = aimWithGuides(this.order.blank, this.cuts, point, reach);
+    this.guides = aim.guides;
+    return aim.point;
+  }
+
+  /** How many guides show, for the specs. */
+  guidesShown(): number {
+    return this.view.alignmentCount();
   }
 
   /** The cut the current tool makes for a click at `at`, or a drag from `from` to `at`. */
@@ -457,8 +564,8 @@ export class BenchPanel {
     }
   }
 
-  /** The cut plus its mirror images, about the centre of the blank's bounding box. */
-  private withMirrors(cut: Cut): Cut[] {
+  /** The cut plus its mirror images and its copies around the centre of the blank's bounding box. */
+  private withCopies(cut: Cut): Cut[] {
     const box = bounds(this.order!.blank.outline);
     const cx = (box.minX + box.maxX) / 2;
     const cy = (box.minY + box.maxY) / 2;
@@ -474,6 +581,9 @@ export class BenchPanel {
     const all = [cut];
     if (this.mirrorX) all.push(flipX(cut));
     if (this.mirrorY) all.push(...all.map(flipY));
+    const turned = this.repeating ? all.flatMap((c) => copiesAround(c, centreOf(this.order!.blank), this.copies)) : all;
+    // The cut under the pointer stays first: the ghost's colour and the refusal are about it.
+    all.splice(0, all.length, cut, ...turned.filter((c) => c !== cut));
     const seen = new Set<string>();
     return all.filter((c) => {
       const key = cutKey(c);
@@ -498,27 +608,27 @@ export class BenchPanel {
   private showGhostAt(point: Point): void {
     if (!this.order) return;
     if (this.tool.kind === 'erase') {
-      const index = this.cutUnder(point);
-      this.view.showGhost(index >= 0 ? [cutOutline(this.cuts[index]!)] : [], false);
+      this.view.showGhost(this.cutsToErase(point).map((index) => cutOutline(this.cuts[index]!)), false);
       return;
     }
     const cut = this.cutFor(point, this.dragStart);
     if (!cut) return;
-    const copies = this.withMirrors(cut);
+    const copies = this.withCopies(cut);
     const allowed = this.allowed(copies);
     this.view.showGhost(copies.map(cutOutline), allowed[0]!);
+    this.view.showAlignment(this.guides, point);
   }
 
   private pointerMove(event: PointerEvent): void {
     if (!this.order) return;
     const pointer = this.view.pointerAt(event);
-    this.lastPointer = this.snapped(pointer.point);
+    this.lastPointer = this.aim(pointer.point);
     this.showGhostAt(this.lastPointer);
   }
 
   private pointerDown(event: PointerEvent): void {
     if (!this.order || event.button !== 0) return;
-    const point = this.snapped(this.view.pointerAt(event).point);
+    const point = this.aim(this.view.pointerAt(event).point);
     if (event.pointerType === 'touch') {
       this.touches.add(event.pointerId);
       if (this.touches.size > 1) {
@@ -560,7 +670,7 @@ export class BenchPanel {
       }
     }
     if (!this.order) return;
-    const point = this.snapped(this.view.pointerAt(event).point);
+    const point = this.aim(this.view.pointerAt(event).point);
     if (this.pendingTap) {
       const moved = Math.hypot(point.x - this.pendingTap.x, point.y - this.pendingTap.y);
       const tap = this.pendingTap;
@@ -590,27 +700,36 @@ export class BenchPanel {
       event.preventDefault();
       const [dx, dy] = moves[event.key]!;
       this.keyboardPoint = { x: point.x + dx, y: point.y + dy };
-      this.showGhostAt(this.keyboardPoint);
+      this.showGhostAt(this.aim(this.keyboardPoint, keyboardReach));
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      this.tapAt(point);
-      this.showGhostAt(point);
+      this.tapAt(this.aim(point, keyboardReach));
+      // Aimed again: the cut just made is itself something to line up with.
+      this.showGhostAt(this.aim(point, keyboardReach));
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       this.eraseCutAt(point);
     }
   }
 
-  private eraseCutAt(point: Point): void {
+  /** The cut under the point and, while a mirror or "Repeat" is on, the copies it would have been made with. */
+  private cutsToErase(point: Point): number[] {
     const index = this.cutUnder(point);
-    if (index < 0) return;
+    if (index < 0) return [];
+    const copies = new Set(this.withCopies(this.cuts[index]!).map(cutKey));
+    return this.cuts.flatMap((cut, i) => (i === index || copies.has(cutKey(cut)) ? [i] : []));
+  }
+
+  private eraseCutAt(point: Point): void {
+    const erased = new Set(this.cutsToErase(point));
+    if (erased.size === 0) return;
     this.hooks.play('undo');
-    this.setCuts(this.cuts.filter((_, i) => i !== index));
+    this.setCuts(this.cuts.filter((_, i) => !erased.has(i)));
   }
 
   private place(cut: Cut | null): void {
     if (!cut) return;
-    const copies = this.withMirrors(cut);
+    const copies = this.withCopies(cut);
     const allowed = this.allowed(copies);
     if (!allowed[0]) {
       const reason = problemsWith(this.order!.blank, [cut], this.order!.minimumWall)[0]?.reason;
@@ -630,7 +749,7 @@ export class BenchPanel {
     else {
       this.hooks.play('mill-cut');
       // The player has found the mill tools: the tip has done its work.
-      this.finishMillTip();
+      this.finishTip('mill');
     }
     this.setCuts([...this.cuts, ...fresh]);
   }
@@ -764,6 +883,8 @@ export class BenchPanel {
     const fresh = Boolean(measured);
     const shown = measured ?? this.measured;
     this.root.classList.toggle('measuring', !fresh);
+    // On a phone the brief gives its room back to the gauges once it has been read.
+    this.root.classList.toggle('brief-read', this.cuts.length > 0 || tourIsRunning(this.state));
 
     // Weight
     const weight = shown?.weight ?? null;
@@ -843,8 +964,19 @@ export class BenchPanel {
 
     // Money
     const stock = stockCostFor(order);
+    const earned = weight !== null && !over ? earningsPerPart(order, weight) + scrapValuePerPart(order.blank, weight) : null;
+    if (measured && this.lastFigures?.key !== measured.key) {
+      // What the change just measured did: the trade between money and time, in the player's own figures.
+      const before = this.lastFigures;
+      const more = this.cuts.length >= (before?.cuts ?? 0);
+      this.lastChange =
+        before && before.earned !== null && earned !== null && before.cuts !== this.cuts.length
+          ? `${more ? 'Last cut' : 'Taken back'}: ${signed(money(earned - before.earned, true))} and ${signed(`${(Math.round((perPart - before.seconds) * 10) / 10 + 0).toFixed(1)} s`)} a part`
+          : null;
+      this.lastFigures = { key: measured.key, cuts: this.cuts.length, earned, seconds: perPart };
+    }
     if (weight !== null && !over) {
-      const perPartEarned = earningsPerPart(order, weight) + scrapValuePerPart(order.blank, weight);
+      const perPartEarned = earned!;
       const total = perPartEarned * order.quantity * (late ? 0.6 : 1) - stock;
       ui.earnValue!.textContent = money(total);
       ui.earnNote!.textContent = `${money(perPartEarned, true)} a part, less ${money(stock)} of stock. ${money((total / ready) * 60)} a minute`;
@@ -887,6 +1019,9 @@ export class BenchPanel {
   private hintText(weight: number | null, over: boolean, thin: boolean, marked: boolean, split: boolean): string {
     const order = this.order!;
     if (this.tool.kind === 'erase') return 'Tap a cut to remove it';
+    // Said before anything else: the player has asked for copies this tool cannot make.
+    if (this.repeating && this.tool.kind === 'pocket' && !canRepeat({ kind: 'pocket', x: 0, y: 0, width: 1, height: 1 }, this.copies)) return 'A pocket repeats 2 or 4 times: this one is cut once';
+    if (this.repeating && this.tool.kind === 'triangle' && !canRepeat({ kind: 'triangle', x: 0, y: 0, side: 1, flipped: false }, this.copies)) return 'A triangle repeats 2, 3 or 6 times: this one is cut once';
     if (this.cuts.length === 0) {
       if (this.tool.kind === 'pocket') return 'Drag on the part to mill a pocket';
       if (this.tool.kind === 'slot') return 'Drag on the part to cut a slot';
@@ -896,7 +1031,7 @@ export class BenchPanel {
     // The marker finds gaps between separate cuts; a sliver where cuts overlap has none.
     if (thin) return marked ? 'The red line marks a wall that is too thin' : 'Overlapping cuts leave a thin sliver: move or erase one';
     if (over && weight !== null) return `${grams(weight - order.weightLimit)} still to lose`;
-    return 'Every gram under the limit earns a bonus. More cuts take longer';
+    return this.lastChange ?? 'Every gram under the limit earns a bonus. More cuts take longer';
   }
 
   private placeWallLabel(): void {

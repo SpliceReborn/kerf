@@ -6,7 +6,8 @@ A machine-shop game built on Sculta. Read `README.md` first; where things stand 
 ## Rules
 
 - Sculta is the point: player choices make real geometry, and money comes from what Sculta
-  measures (weight from volume, thinnest wall from its wall analysis). Do not swap that for
+  measures (weight from volume; thinnest wall as the smaller of its wall analysis and its exact
+  distance between cuts, see `src/sculta/measure.ts`). Do not swap that for
   pre-made models or estimates.
 - Keep Sculta behind the worker (`src/sculta/`), so models could later be baked at build time.
 - Every order must be achievable with the tools of its level: `src/game/orders.test.ts` proves

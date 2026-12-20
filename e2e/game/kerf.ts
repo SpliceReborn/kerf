@@ -78,3 +78,64 @@ export async function addRepeatOrders(page: Page, count: number): Promise<void> 
     }
   }, count);
 }
+
+/** Moves the pointer over the part, to a point in millimetres from its centre, without clicking. */
+export async function aimAtPart(page: Page, x: number, y: number): Promise<void> {
+  const point = await page.evaluate(([px, py]) => (window as unknown as { kerf: { benchPoint(x: number, y: number): { x: number; y: number } } }).kerf.benchPoint(px!, py!), [x, y]);
+  await page.mouse.move(point.x, point.y);
+}
+
+/** How many guide lines the bench shows for the aim. */
+export function guidesShown(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { kerf: { benchGuides(): number } }).kerf.benchGuides());
+}
+
+export interface DraftCut {
+  kind: string;
+  x: number;
+  y: number;
+  diameter?: number;
+}
+
+/** The cuts drawn so far for an order, as the game keeps them. */
+export function cutsOf(page: Page, orderId: string): Promise<DraftCut[]> {
+  return page.evaluate((id) => (window as unknown as { kerf: { state(): { drafts: Record<string, DraftCut[]> } } }).kerf.state().drafts[id] ?? [], orderId);
+}
+
+export const flangeOrderId = 'flange-spec';
+
+/**
+ * Puts an order from Moro Cycles on the board and opens it: a flange 88 mm across with an 18 mm
+ * bore and six 6 mm bolts on a 72 mm circle, the first at 30 degrees. Written into the running
+ * game through its test handle, as the order generator makes flanges.
+ */
+export async function openFlangeOrder(page: Page): Promise<void> {
+  await page.evaluate((id) => {
+    interface Shop {
+      time: number;
+      board: Array<Record<string, unknown>>;
+    }
+    const shop = (window as unknown as { kerf: { state(): Shop } }).kerf.state();
+    const outline = Array.from({ length: 64 }, (_, index) => ({ x: 44 * Math.cos((index / 64) * Math.PI * 2), y: 44 * Math.sin((index / 64) * Math.PI * 2) }));
+    const bolts = Array.from({ length: 6 }, (_, index) => {
+      const angle = (index / 6) * Math.PI * 2 + Math.PI / 6;
+      return { x: Math.round(36 * Math.cos(angle) * 100) / 100, y: Math.round(36 * Math.sin(angle) * 100) / 100, diameter: 6 };
+    });
+    shop.board.push({
+      id,
+      clientIndex: 1,
+      shape: 'flange',
+      blank: { outline, thickness: 6, material: 'aluminium', boltHoles: [{ x: 0, y: 0, diameter: 18 }, ...bolts] },
+      quantity: 8,
+      payPerPart: 30,
+      weightLimit: 86,
+      bonusPerGram: 0.9,
+      minimumWall: 3,
+      allowedSeconds: 300,
+      expiresAt: shop.time + 100000,
+    });
+  }, flangeOrderId);
+  await page.getByRole('button', { name: /^Order from Moro Cycles/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Moro Cycles' })).toBeVisible();
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText(/\d g$/);
+}

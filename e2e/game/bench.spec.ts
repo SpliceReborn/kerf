@@ -1,6 +1,6 @@
 // Plan: e2e/game/plan.md, section 2
 import { test, expect } from '@playwright/test';
-import { clickPart, drillFourHoles, openFirstOrder, openNewShop } from './kerf.ts';
+import { aimAtPart, clickPart, cutsOf, drillFourHoles, flangeOrderId, guidesShown, openFirstOrder, openFlangeOrder, openNewShop } from './kerf.ts';
 
 test.beforeEach(async ({ page }) => {
   await openNewShop(page);
@@ -209,4 +209,211 @@ test('The part can be drilled and erased with the keyboard alone', { tag: ['@pla
     await page.keyboard.press('Delete');
   });
   await expect(weight).toHaveText('69.9 g');
+});
+
+test('A hole is caught by the line through the client’s bolt holes, and a guide shows it', { tag: ['@plan-2.12'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  await test.step('Step 1: aim near the line of the upper bolt holes', async () => {
+    await aimAtPart(page, -17.4, 18.3);
+    await expect.poll(() => guidesShown(page)).toBe(1);
+  });
+  await test.step('Step 2: click', async () => {
+    await clickPart(page, -17.4, 18.3);
+    await expect(weight).toHaveText('69.9 g');
+    expect(await cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 19, diameter: 10 }]);
+  });
+  await test.step('Step 3: a second hole, level with the first', async () => {
+    await clickPart(page, 16.2, 18.6);
+    await expect(weight).toHaveText('68.6 g');
+    expect((await cutsOf(page, 'order-first'))[1]).toEqual({ kind: 'hole', x: 16, y: 19, diameter: 10 });
+  });
+  await test.step('Step 4: aim near the centre', async () => {
+    await aimAtPart(page, 0.3, -0.5);
+  });
+  await expect.poll(() => guidesShown(page)).toBe(2);
+  await aimAtPart(page, 5.3, 7.4);
+  await expect.poll(() => guidesShown(page)).toBe(0);
+  await clickPart(page, 5.3, 7.4);
+  await expect(weight).toHaveText('67.3 g');
+  expect((await cutsOf(page, 'order-first'))[2]).toEqual({ kind: 'hole', x: 5, y: 7, diameter: 10 });
+});
+
+test('On a round part the guides find the spot halfway between two bolts', { tag: ['@plan-2.13'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  await openFlangeOrder(page);
+  await test.step('Step 1: the 6 mm drill, aimed near the bolt circle between two bolts', async () => {
+    await page.getByRole('button', { name: 'Drill 6 mm' }).click();
+    await aimAtPart(page, 18.3, 30.9);
+    await expect.poll(() => guidesShown(page)).toBe(2);
+  });
+  await test.step('Step 2: click', async () => {
+    const weight = page.getByLabel('Weight', { exact: true });
+    const before = await weight.textContent();
+    await clickPart(page, 18.3, 30.9);
+    await expect(weight).not.toHaveText(before ?? '');
+  });
+  const [hole] = await cutsOf(page, flangeOrderId);
+  expect(hole!.diameter).toBe(6);
+  // 36 mm from the centre at 60 degrees.
+  expect(hole!.x).toBeCloseTo(18, 2);
+  expect(hole!.y).toBeCloseTo(31.177, 2);
+});
+
+test('"Repeat" drills one hole as an even ring around the centre', { tag: ['@plan-2.14'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  await openFlangeOrder(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  const repeat = page.getByRole('button', { name: 'Repeat around the centre' });
+  const copies = page.getByRole('group', { name: 'Copies around the centre' });
+  await expect(weight).toHaveText('91.5 g');
+  await test.step('Step 1: Repeat', async () => {
+    await expect(repeat).toHaveText('Repeat');
+    await repeat.click();
+    await expect(repeat).toHaveAttribute('aria-pressed', 'true');
+    await expect(copies.getByRole('status')).toHaveText('×6');
+    await expect(copies.getByRole('button', { name: 'Fewer copies' })).toBeVisible();
+    await expect(copies.getByRole('button', { name: 'More copies' })).toBeVisible();
+  });
+  await test.step('Step 2: one click, six holes', async () => {
+    await clickPart(page, 20, 0);
+    await expect(weight).toHaveText('84.0 g');
+    const cuts = await cutsOf(page, flangeOrderId);
+    expect(cuts).toHaveLength(6);
+    cuts.forEach((cut, index) => {
+      expect(cut.x).toBeCloseTo(20 * Math.cos((index * Math.PI) / 3), 2);
+      expect(cut.y).toBeCloseTo(20 * Math.sin((index * Math.PI) / 3), 2);
+    });
+  });
+  await test.step('Step 3: Undo takes all six back', async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(weight).toHaveText('91.5 g');
+    expect(await cutsOf(page, flangeOrderId)).toHaveLength(0);
+  });
+  await test.step('Step 4: four copies', async () => {
+    await copies.getByRole('button', { name: 'Fewer copies' }).click();
+    await copies.getByRole('button', { name: 'Fewer copies' }).click();
+    await expect(copies.getByRole('status')).toHaveText('×4');
+    await clickPart(page, 20, 0);
+    await expect(weight).not.toHaveText('91.5 g');
+    const cuts = await cutsOf(page, flangeOrderId);
+    expect(cuts).toHaveLength(4);
+    expect(cuts[1]!.x).toBeCloseTo(0, 2);
+    expect(cuts[1]!.y).toBeCloseTo(20, 2);
+  });
+  await test.step('Step 5: Erase takes all four', async () => {
+    await page.getByRole('button', { name: 'Erase' }).click();
+    await clickPart(page, 0, 20);
+    await expect(weight).toHaveText('91.5 g');
+    expect(await cutsOf(page, flangeOrderId)).toHaveLength(0);
+  });
+  await test.step('Step 6: Undo, then Repeat off', async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(async () => (await cutsOf(page, flangeOrderId)).length).toBe(4);
+    await repeat.click();
+    await page.getByRole('button', { name: 'Drill 10 mm' }).click();
+  });
+  await expect(repeat).toHaveAttribute('aria-pressed', 'false');
+  await expect(copies).toBeHidden();
+  await clickPart(page, 16, 16);
+  await expect.poll(async () => (await cutsOf(page, flangeOrderId)).length).toBe(5);
+  // Erase takes one hole at a time again.
+  await page.getByRole('button', { name: 'Erase' }).click();
+  await clickPart(page, 0, 20);
+  await expect.poll(async () => (await cutsOf(page, flangeOrderId)).length).toBe(4);
+
+  // Other words: the hint for a tool that cannot make these copies, and the ends of the count.
+  await page.evaluate(() => {
+    (window as unknown as { kerf: { state(): { lines: Array<{ hasMill: boolean }>; coached: string[] } } }).kerf.state().lines[0]!.hasMill = true;
+    (window as unknown as { kerf: { state(): { coached: string[] } } }).kerf.state().coached.push('tip-mill');
+  });
+  await repeat.click();
+  await copies.getByRole('button', { name: 'Fewer copies' }).click();
+  await page.getByRole('button', { name: 'Pocket' }).click();
+  await expect(page.getByText('A pocket repeats 2 or 4 times: this one is cut once')).toBeVisible();
+  await copies.getByRole('button', { name: 'Fewer copies' }).click();
+  await expect(copies.getByRole('status')).toHaveText('×2');
+  await expect(copies.getByRole('button', { name: 'Fewer copies' })).toBeDisabled();
+  await expect(page.getByText('A pocket repeats 2 or 4 times: this one is cut once')).toBeHidden();
+
+  // Another order starts with Repeat off.
+  await page.getByRole('button', { name: 'Close the bench' }).click();
+  await openFirstOrder(page);
+  await expect(repeat).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('The bench says why the client wants the part lighter, and where cuts may go', { tag: ['@plan-2.15'] }, async ({ page, isMobile }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  await openFirstOrder(page);
+  const bench = page.getByRole('dialog', { name: 'Halden Aero' });
+  const reason = bench.getByText('It flies: every gram left in the part is fuel burnt.');
+  const rules = bench.getByText('Cut where you like, but keep off the dashed rings and leave 3 mm of metal around every cut.');
+  await expect(reason).toBeVisible();
+  await expect(rules).toBeVisible();
+  // A laptop keeps the two sentences; a phone gives their room to the gauges after the first cut.
+  await clickPart(page, 0, 0);
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
+  if (isMobile) await expect(reason).toBeHidden();
+  else await expect(reason).toBeVisible();
+});
+
+test('The hint line says what the last cut earned and what it cost in time', { tag: ['@plan-2.16'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  const hint = page.locator('.bench-hint');
+  await test.step('Step 1: one hole, still too heavy', async () => {
+    await clickPart(page, -17, 0);
+    await expect(weight).toHaveText('69.9 g');
+    await expect(hint).toHaveText('1.9 g still to lose');
+  });
+  await test.step('Step 2: two more, under the limit', async () => {
+    await clickPart(page, 0, 0);
+    await expect(weight).toHaveText('68.6 g');
+    await clickPart(page, 17, 0);
+    await expect(weight).toHaveText('67.3 g');
+    await expect(hint).toHaveText('Every gram under the limit earns a bonus. More cuts take longer');
+  });
+  await test.step('Step 3: a fourth hole', async () => {
+    await clickPart(page, 0, 14);
+    await expect(weight).toHaveText('66.1 g');
+    await expect(hint).toHaveText('Last cut: +$1.15 and +0.6 s a part');
+  });
+  await test.step('Step 4: undo', async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(weight).toHaveText('67.3 g');
+  });
+  await expect(hint).toHaveText('Taken back: −$1.15 and −0.6 s a part');
+});
+
+test('The first round part points at "Repeat"', { tag: ['@plan-2.17'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  const tip = page.getByRole('complementary', { name: 'Tip' });
+  const repeat = page.getByRole('button', { name: 'Repeat around the centre' });
+  await test.step('Step 1: open the flange order', async () => {
+    await openFlangeOrder(page);
+    await expect(tip.getByText('Round part: try “Repeat”')).toBeVisible();
+    await expect(tip.getByText('Choose “Repeat” and drill one hole: the bench copies it evenly around the centre, once for each of the client’s bolts.')).toBeVisible();
+    await expect(tip.getByRole('button', { name: 'Got it' })).toBeVisible();
+    await expect(repeat).toHaveAttribute('data-tip-ring', '');
+  });
+  await test.step('Step 2: Repeat', async () => {
+    await repeat.click();
+  });
+  await expect(tip).toBeHidden();
+  await expect(repeat).not.toHaveAttribute('data-tip-ring');
+  await page.getByRole('button', { name: 'Close the bench' }).click();
+  await page.getByRole('button', { name: /^Order from Moro Cycles/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Moro Cycles' })).toBeVisible();
+  await expect(tip).toBeHidden();
+
+  // "Got it" reads the note without turning "Repeat" on.
+  await page.evaluate(() => {
+    const shop = (window as unknown as { kerf: { state(): { coached: string[] } } }).kerf.state();
+    shop.coached.splice(shop.coached.indexOf('tip-repeat'), 1);
+  });
+  await page.getByRole('button', { name: 'Close the bench' }).click();
+  await page.getByRole('button', { name: /^Order from Moro Cycles/ }).click();
+  await tip.getByRole('button', { name: 'Got it' }).click();
+  await expect(tip).toBeHidden();
+  await expect(repeat).toHaveAttribute('aria-pressed', 'false');
 });

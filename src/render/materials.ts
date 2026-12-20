@@ -11,8 +11,13 @@ function physical(name: string, parameters: THREE.MeshPhysicalMaterialParameters
   return material;
 }
 
+// A look run that compares page colours sets this before the game loads; players never do.
+const trialColours = (globalThis as { kerfTrialColours?: { paper?: string; sheet?: string } }).kerfTrialColours;
+
 export const palette = {
-  paper: new THREE.Color('#ebe8e1'),
+  paper: new THREE.Color(trialColours?.paper ?? '#ebe8e1'),
+  /** The drafting sheet under the part on the bench: a little lighter than the page. */
+  sheet: new THREE.Color(trialColours?.sheet ?? '#efece5'),
   ink: new THREE.Color('#2c4c9c'),
   shadow: new THREE.Color('#2a2a38'),
 };

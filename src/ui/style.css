@@ -348,6 +348,11 @@ svg { flex: none; }
 .tool[aria-pressed='true'] { background: var(--graphite); color: var(--paper-raised); }
 .tool[aria-pressed='true'] .tool-name { color: rgba(247, 245, 240, 0.75); }
 .tool.locked, .tool:disabled { opacity: 0.35; }
+.copies { display: flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; }
+.copies-step { width: 30px; height: 30px; flex: none; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-raised); color: var(--graphite); font-size: 17px; line-height: 1; }
+.copies-step:hover:not(:disabled) { background: var(--paper-sunk); }
+.copies-step:disabled { opacity: 0.35; cursor: default; }
+.copies-count { min-width: 34px; text-align: center; font-family: var(--mono); font-size: 13px; }
 .bench-hint {
   position: absolute; top: 16px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 20px;
   background: var(--graphite); color: var(--paper-raised); font-size: 14px; white-space: nowrap; max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis;
@@ -359,16 +364,16 @@ svg { flex: none; }
 .bench.refused .bench-hint { animation: refused 0.35s ease; background: var(--bad); }
 /* In the stage's top left corner, above the tools and clear of the part: over the part it
    would take the clicks meant for cutting. The ring on "Pocket" shows what it is about. */
-.mill-tip {
+.bench-tip {
   position: absolute; left: 14px; top: 14px; width: 270px; padding: 12px 14px;
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   background: var(--paper-raised); border: 1px solid var(--signal); border-radius: var(--radius); box-shadow: var(--shadow);
   animation: tour-in 0.25s ease;
 }
-.mill-tip[hidden] { display: none; }
+.bench-tip[hidden] { display: none; }
 [data-tip-ring] { outline: 2px solid var(--signal); outline-offset: 2px; animation: tour-ring 1.6s ease-in-out infinite; }
-.mill-tip b { font-size: 15px; }
-.mill-tip p { font-size: 13.5px; line-height: 1.4; }
+.bench-tip b { font-size: 15px; }
+.bench-tip p { font-size: 13.5px; line-height: 1.4; }
 
 .bench-side { display: flex; flex-direction: column; border-left: 1px solid var(--rule); background: var(--paper-raised); overflow-y: auto; min-height: 0; }
 .bench-header { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 16px 16px 14px; border-bottom: 1px solid var(--rule); }
@@ -379,6 +384,8 @@ svg { flex: none; }
 .title-block .cell:nth-last-child(-n + 4) { border-bottom: 0; }
 .title-block dt { font-size: 9.5px; }
 .title-block dd { margin: 0; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+.brief { margin: 10px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--graphite-soft); max-width: 46ch; }
+.brief q { color: var(--graphite); }
 
 .gauges { display: flex; flex-direction: column; }
 .gauge { padding: 12px 16px; border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; }
@@ -493,15 +500,19 @@ svg { flex: none; }
   .tool { width: 44px; flex: none; }
   .tool-name { font-size: 9.5px; }
   .bench-hint { top: 8px; font-size: 13px; }
-  .sculta-time { top: 58px; bottom: auto; right: 8px; font-size: 10px; }
+  /* Above the tools, bottom right: beside the editing tools it would lie under "Repeat". */
+  .sculta-time { top: auto; bottom: 70px; right: 8px; font-size: 10px; }
+  .copies-step { width: 36px; height: 36px; }
   .sculta-wide { display: none; }
   /* Above the tool row, which runs along the bottom on a phone. */
   /* In the side panel, in the flow, as the tour card is on a phone. */
-  .mill-tip { position: static; width: auto; margin: 10px 12px; padding: 9px 12px; gap: 6px; scroll-margin-top: 10px; }
+  .bench-tip { position: static; width: auto; margin: 10px 12px; padding: 9px 12px; gap: 6px; scroll-margin-top: 10px; }
   /* The order's figures take the full width under the client's name: "Aluminium" needs it. */
   .bench-header > div { display: contents; }
   .bench-header .title-client { align-self: center; margin: 0; }
   .bench-header .title-block { grid-column: 1 / -1; grid-row: 2; }
+  .bench-header .brief { grid-column: 1 / -1; grid-row: 3; margin: 0; font-size: 12.5px; max-width: none; }
+  .bench.brief-read .brief { display: none; }
   .bench-header > .icon-button { grid-column: 3; grid-row: 1; }
   .bench-header { align-items: center; row-gap: 10px; }
   .gauges { display: grid; grid-template-columns: 1fr 1fr; }

@@ -80,6 +80,7 @@ export class SettingsPanel {
         key('P S T Y', 'Pocket, slot, isogrid up and down'),
         key('E', 'Erase'),
         key('X V', 'Mirror left to right, top to bottom'),
+        key('R', 'Repeat around the centre'),
         key('Ctrl+Z', 'Undo; with Shift, redo'),
         key('Arrows', 'Aim on the part (Shift: 5 mm); Enter cuts'),
       ),

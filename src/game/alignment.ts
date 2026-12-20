@@ -1,0 +1,227 @@
+// Help for neat cuts: guide lines that catch the aim when it lines up with the client's bolt
+// holes, the centre or another cut, and copies of a cut spaced evenly around the centre.
+import { bounds, type Point } from './shapes.ts';
+import type { Blank, Cut } from './parts.ts';
+
+export type Guide =
+  | { kind: 'line'; from: Point; to: Point }
+  | { kind: 'circle'; centre: Point; radius: number };
+
+export interface Aim {
+  point: Point;
+  /** The guides the point was caught by: none, one, or two that cross at the point. */
+  guides: Guide[];
+}
+
+/** A line or circle the aim can be held to. A ray only reaches forwards from its start. */
+type Track =
+  | { kind: 'line'; start: Point; direction: Point; ray: boolean }
+  | { kind: 'circle'; centre: Point; radius: number };
+
+/** Bolt holes on one circle about the centre, evenly spaced: a flange's bolt circle. */
+export interface BoltCircle {
+  radius: number;
+  /** The angle of each bolt, in radians, rising. */
+  angles: number[];
+}
+
+const tidy = (value: number) => Math.round(value * 1000) / 1000 + 0;
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function centreOf(blank: Blank): Point {
+  const box = bounds(blank.outline);
+  return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+}
+
+export function cutCentre(cut: Cut): Point {
+  if (cut.kind === 'slot') return { x: (cut.x1 + cut.x2) / 2, y: (cut.y1 + cut.y2) / 2 };
+  return { x: cut.x, y: cut.y };
+}
+
+export function boltCircleOf(blank: Blank): BoltCircle | null {
+  const centre = centreOf(blank);
+  const byRadius = new Map<number, Point[]>();
+  for (const hole of blank.boltHoles) {
+    const radius = distance(hole, centre);
+    if (radius < 1) continue;
+    const key = Math.round(radius * 10);
+    byRadius.set(key, [...(byRadius.get(key) ?? []), hole]);
+  }
+  for (const holes of byRadius.values()) {
+    if (holes.length < 3) continue;
+    const angles = holes.map((hole) => Math.atan2(hole.y - centre.y, hole.x - centre.x)).sort((a, b) => a - b);
+    const step = (Math.PI * 2) / angles.length;
+    const even = angles.every((angle, index) => Math.abs((angles[(index + 1) % angles.length]! - angle + Math.PI * 2) % (Math.PI * 2) - step) < 0.02);
+    if (!even) continue;
+    const radius = holes.reduce((total, hole) => total + distance(hole, centre), 0) / holes.length;
+    return { radius, angles };
+  }
+  return null;
+}
+
+function tracksFor(blank: Blank, cuts: Cut[]): Track[] {
+  const centre = centreOf(blank);
+  const cutCentres = cuts.map(cutCentre);
+  const tracks: Track[] = [];
+  const seen = new Set<string>();
+  const add = (key: string, track: Track) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    tracks.push(track);
+  };
+  const upright = (x: number) => add(`x${x.toFixed(2)}`, { kind: 'line', start: { x, y: 0 }, direction: { x: 0, y: 1 }, ray: false });
+  const level = (y: number) => add(`y${y.toFixed(2)}`, { kind: 'line', start: { x: 0, y }, direction: { x: 1, y: 0 }, ray: false });
+
+  upright(centre.x);
+  level(centre.y);
+  for (const point of [...blank.boltHoles, ...cutCentres]) {
+    upright(point.x);
+    level(point.y);
+  }
+  // Halfway between neighbouring bolt holes, left to right and bottom to top.
+  const between = (values: number[], addTrack: (value: number) => void) => {
+    const sorted = [...new Set(values.map((value) => Math.round(value * 100) / 100))].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < sorted.length; i++) addTrack((sorted[i]! + sorted[i + 1]!) / 2);
+  };
+  between(blank.boltHoles.map((hole) => hole.x), upright);
+  between(blank.boltHoles.map((hole) => hole.y), level);
+
+  const ring = boltCircleOf(blank);
+  if (ring) {
+    const circleAt = (radius: number) => add(`r${radius.toFixed(2)}`, { kind: 'circle', centre, radius });
+    const rayAt = (angle: number) => {
+      const turn = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      add(`a${turn.toFixed(3)}`, { kind: 'line', start: centre, direction: { x: Math.cos(turn), y: Math.sin(turn) }, ray: true });
+    };
+    circleAt(ring.radius);
+    const step = (Math.PI * 2) / ring.angles.length;
+    for (const angle of ring.angles) {
+      rayAt(angle);
+      rayAt(angle + step / 2);
+    }
+    for (const point of cutCentres) {
+      const radius = distance(point, centre);
+      if (radius < 1) continue;
+      circleAt(radius);
+      rayAt(Math.atan2(point.y - centre.y, point.x - centre.x));
+    }
+  }
+  return tracks;
+}
+
+/** How far along a line track the point lies, and how far to the side of it. */
+function alongAndAside(track: Extract<Track, { kind: 'line' }>, point: Point): { along: number; aside: number } {
+  const dx = point.x - track.start.x;
+  const dy = point.y - track.start.y;
+  return { along: dx * track.direction.x + dy * track.direction.y, aside: Math.abs(dx * track.direction.y - dy * track.direction.x) };
+}
+
+function distanceToTrack(track: Track, point: Point): number {
+  if (track.kind === 'circle') return Math.abs(distance(point, track.centre) - track.radius);
+  const { along, aside } = alongAndAside(track, point);
+  return track.ray && along < 0 ? Infinity : aside;
+}
+
+/** The nearest point of one track: on a line, at a whole millimetre along it. */
+function heldTo(track: Track, point: Point): Point {
+  if (track.kind === 'circle') {
+    const reach = distance(point, track.centre) || 1;
+    return { x: track.centre.x + ((point.x - track.centre.x) / reach) * track.radius, y: track.centre.y + ((point.y - track.centre.y) / reach) * track.radius };
+  }
+  const along = Math.round(alongAndAside(track, point).along);
+  return { x: track.start.x + track.direction.x * along, y: track.start.y + track.direction.y * along };
+}
+
+function crossings(first: Track, second: Track): Point[] {
+  if (first.kind === 'circle' && second.kind === 'circle') return [];
+  if (first.kind === 'line' && second.kind === 'line') {
+    const cross = first.direction.x * second.direction.y - first.direction.y * second.direction.x;
+    if (Math.abs(cross) < 1e-6) return [];
+    const dx = second.start.x - first.start.x;
+    const dy = second.start.y - first.start.y;
+    const along = (dx * second.direction.y - dy * second.direction.x) / cross;
+    return [{ x: first.start.x + first.direction.x * along, y: first.start.y + first.direction.y * along }];
+  }
+  const line = (first.kind === 'line' ? first : second) as Extract<Track, { kind: 'line' }>;
+  const circle = (first.kind === 'circle' ? first : second) as Extract<Track, { kind: 'circle' }>;
+  const { along } = alongAndAside(line, circle.centre);
+  const foot = { x: line.start.x + line.direction.x * along, y: line.start.y + line.direction.y * along };
+  const aside = distance(foot, circle.centre);
+  if (aside > circle.radius) return [];
+  const half = Math.sqrt(circle.radius ** 2 - aside ** 2);
+  return [-half, half].map((offset) => ({ x: foot.x + line.direction.x * offset, y: foot.y + line.direction.y * offset }));
+}
+
+function guideFor(track: Track, blank: Blank): Guide {
+  if (track.kind === 'circle') return { kind: 'circle', centre: track.centre, radius: track.radius };
+  const box = bounds(blank.outline);
+  const overhang = 3;
+  if (track.ray) {
+    const length = Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2 + overhang;
+    return { kind: 'line', from: track.start, to: { x: track.start.x + track.direction.x * length, y: track.start.y + track.direction.y * length } };
+  }
+  if (track.direction.x === 0) return { kind: 'line', from: { x: track.start.x, y: box.minY - overhang }, to: { x: track.start.x, y: box.maxY + overhang } };
+  return { kind: 'line', from: { x: box.minX - overhang, y: track.start.y }, to: { x: box.maxX + overhang, y: track.start.y } };
+}
+
+/**
+ * Where a cut lands for a pointer at `pointer`:
+ * 1. where two guides cross, when both pass within `reach` millimetres;
+ * 2. else on the nearest guide within reach;
+ * 3. else on the nearest whole millimetre.
+ */
+export function aimWithGuides(blank: Blank, cuts: Cut[], pointer: Point, reach: number): Aim {
+  const near = tracksFor(blank, cuts)
+    .map((track) => ({ track, away: distanceToTrack(track, pointer) }))
+    .filter((entry) => entry.away <= reach)
+    .sort((a, b) => a.away - b.away)
+    .slice(0, 6);
+  let best: { point: Point; away: number; tracks: Track[] } | null = null;
+  for (let i = 0; i < near.length; i++) {
+    for (let j = i + 1; j < near.length; j++) {
+      for (const point of crossings(near[i]!.track, near[j]!.track)) {
+        const away = distance(point, pointer);
+        if (away <= reach * 1.6 && (!best || away < best.away)) best = { point, away, tracks: [near[i]!.track, near[j]!.track] };
+      }
+    }
+  }
+  if (!best && near.length > 0) best = { point: heldTo(near[0]!.track, pointer), away: near[0]!.away, tracks: [near[0]!.track] };
+  if (!best) return { point: { x: Math.round(pointer.x) + 0, y: Math.round(pointer.y) + 0 }, guides: [] };
+  return { point: { x: tidy(best.point.x), y: tidy(best.point.y) }, guides: best.tracks.map((track) => guideFor(track, blank)) };
+}
+
+/** A cut can only be repeated where every turned copy is a cut the machines can make. */
+export function canRepeat(cut: Cut, count: number): boolean {
+  // Pockets lie square to the part; an isogrid triangle points up or down.
+  if (cut.kind === 'pocket') return count === 2 || count === 4;
+  if (cut.kind === 'triangle') return count === 2 || count === 3 || count === 6;
+  return true;
+}
+
+/** The cut and its copies, `count` in all, spaced evenly around the centre. The cut itself comes first. */
+export function copiesAround(cut: Cut, centre: Point, count: number): Cut[] {
+  if (count < 2 || !canRepeat(cut, count)) return [cut];
+  const copies: Cut[] = [cut];
+  for (let index = 1; index < count; index++) {
+    const angle = (index / count) * Math.PI * 2;
+    const turned = (point: Point): Point => {
+      const dx = point.x - centre.x;
+      const dy = point.y - centre.y;
+      return { x: tidy(centre.x + dx * Math.cos(angle) - dy * Math.sin(angle)), y: tidy(centre.y + dx * Math.sin(angle) + dy * Math.cos(angle)) };
+    };
+    if (cut.kind === 'slot') {
+      const from = turned({ x: cut.x1, y: cut.y1 });
+      const to = turned({ x: cut.x2, y: cut.y2 });
+      copies.push({ ...cut, x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+    } else if (cut.kind === 'pocket') {
+      const quarterTurns = (index * 4) / count;
+      copies.push({ ...cut, ...turned(cut), ...(quarterTurns % 2 === 1 ? { width: cut.height, height: cut.width } : {}) });
+    } else if (cut.kind === 'triangle') {
+      const sixthTurns = (index * 6) / count;
+      copies.push({ ...cut, ...turned(cut), flipped: sixthTurns % 2 === 1 ? !cut.flipped : cut.flipped });
+    } else {
+      copies.push({ ...cut, ...turned(cut) });
+    }
+  }
+  return copies;
+}

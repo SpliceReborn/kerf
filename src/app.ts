@@ -301,6 +301,8 @@ export async function startApp(): Promise<void> {
   (window as unknown as { kerf: unknown }).kerf = {
     state: () => state,
     benchPoint: (x: number, y: number) => bench.pagePointOf(x, y),
+    benchGuides: () => bench.guidesShown(),
+    toast: (...message: Parameters<typeof floor.toast>) => floor.toast(...message),
     graphicsMemory: () => ({ floor: { ...stage.renderer.info.memory }, bench: bench.graphicsMemory() }),
     drawingQuality: () => stage.quality(),
     sound: () => sound.status(),
