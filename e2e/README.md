@@ -1,6 +1,6 @@
 # Browser specs
 
-- `game/`: behaviour specs for the whole game, from `game/plan.md` (49 scenarios; in
+- `game/`: behaviour specs for the whole game, from `game/plan.md` (50 scenarios; in
   section 5, the guided tour, 5.1 to 5.6 were reviewed by Darren on 20 Dec 2026, the rest not
   yet). Run: `npx playwright test e2e/game`.
 - `performance/`: speed checks from `performance/plan.md` (frames a second on the floor,

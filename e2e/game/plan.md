@@ -359,6 +359,28 @@ The specs in this folder automate them.
 
 - The bench closes and the label over Line 1 shows "0/8": the order was still there to start
 
+### 2.10 The part can be drilled and erased with the keyboard alone
+
+- **Source:** design decision, delegated by Darren 19 Dec 2026 (the keys were built then; this
+  scenario was written on 20 Dec 2026, when "Settings" began to list them)
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Move the focus to the part (it is named "The part: arrow keys aim, Enter cuts, Delete
+   erases") and press Enter.
+   - Expected: a 10 mm hole is drilled at the centre: "Weight" shows "69.9 g"
+2. Press Shift+Left three times and Left twice (17 mm to the left), then Enter.
+   - Expected: a second hole: "Weight" shows "68.6 g"
+3. Press Delete.
+
+**Expected**
+
+- The hole under the aim is erased: "Weight" shows "69.9 g" again
+
 ### 2.9 The first time a line has a mill, the bench points at "Pocket"
 
 - **Source:** KAI's decision, 20 Dec 2026: the tour ends before the mill, and nothing said

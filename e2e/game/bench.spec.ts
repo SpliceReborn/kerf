@@ -172,3 +172,23 @@ test('The first time a line has a mill, the bench points at "Pocket"', { tag: ['
   await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
   await expect(tip).toBeHidden();
 });
+
+test('The part can be drilled and erased with the keyboard alone', { tag: ['@plan-2.10'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  await test.step('Step 1: focus the part and press Enter', async () => {
+    await page.getByRole('application', { name: 'The part: arrow keys aim, Enter cuts, Delete erases' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(weight).toHaveText('69.9 g');
+  });
+  await test.step('Step 2: aim 17 mm to the left and press Enter', async () => {
+    for (let press = 0; press < 3; press++) await page.keyboard.press('Shift+ArrowLeft');
+    for (let press = 0; press < 2; press++) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await expect(weight).toHaveText('68.6 g');
+  });
+  await test.step('Step 3: Delete', async () => {
+    await page.keyboard.press('Delete');
+  });
+  await expect(weight).toHaveText('69.9 g');
+});
