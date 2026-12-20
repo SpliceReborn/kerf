@@ -2,11 +2,11 @@
 
 ## Start here
 
-**As of** 20 Dec 2026, 12:15: written during a session Darren left running while he was
-out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 26
-commits ahead of origin, nothing pushed), 56 unit tests, 95 browser runs and one skipped (49
-scenarios at laptop and phone sizes), 4 speed checks, the play-through bot at both sizes. The
-session may still be going: `git log` shows anything newer than this page.
+**As of** 20 Dec 2026, 12:30: written during a session Darren left running while he was
+out (he asked for rounds of improvements without waiting for him). Checked on the last code
+commit, `ddabc20`: git (`main`, 28 commits ahead of origin, nothing pushed), 58 unit tests,
+95 browser runs and one skipped (49 scenarios at laptop and phone sizes), 4 speed checks, the
+play-through bot at both sizes. If the session went on, `git log` shows what is newer.
 
 **State**
 - Branch `main`. Everything after `df8922f` is unpushed.
@@ -67,9 +67,9 @@ session may still be going: `git log` shows anything newer than this page.
   the time behind them is now the line's real time. `9307adc`.
 - Time away never takes an order the player has drawn cuts for (it used to expire with its
   cuts while Kerf was closed), and the foreman leaves drafted orders alone. Orders without
-  cuts still come and go. The commit after `2271fe3`.
+  cuts still come and go. `ddabc20`.
 - Space on a speed button pauses only on the speed already chosen; on the others it presses
-  the button, so a keyboard player can still choose a speed. Same commit.
+  the button, so a keyboard player can still choose a speed. `ddabc20`.
 - New plan scenarios, all `Reviewed: no`: 1.3, 1.4, 1.5, 1.6, 1.7, 2.7, 2.8, 2.9, 3.2, 3.3,
   3.4, 4.3, 4.4, 5.9, 6.11, 7.1, 7.2, 7.3, 8.1, 8.2. Changed: 2.1, 2.3, 5.8 (wall figures),
   6.7. That is 20 new scenarios for you to read: the review in step 3 below has grown.
