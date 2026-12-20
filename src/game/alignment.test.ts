@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadSculta } from 'sculta-3d';
 import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, cutMovedTo, withCopies } from './alignment.ts';
 import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
-import { cutKey, finishedPartScript, problemsWith, sameCut, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
+import { cutKey, finishedPartScript, materials, problemsWith, sameCut, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
 import { firstOrder } from './state.ts';
 import { bounds, circle, containsPoint } from './shapes.ts';
 import { measurePart } from '../sculta/measure.ts';
@@ -103,10 +103,42 @@ test('under a pointer a guide never takes a whole-millimetre spot away', () => {
       }
     }
   }
-  // Nearer to the whole millimetre than to the guide: the whole millimetre has it.
-  assert.deepEqual(aimWithGuides(flange, [], { x: 10.2, y: 17.1 }, pointerReach, true), { point: { x: 10, y: 17 }, guides: [] });
+  // Five times nearer to the whole millimetre than to the guide: the whole millimetre has it.
+  assert.deepEqual(aimWithGuides(flange, [], { x: 10.01, y: 17.03 }, pointerReach, true), { point: { x: 10, y: 17 }, guides: [] });
+  // Otherwise the guide: here the line from the centre at 60 degrees, 20 mm out.
+  assert.equal(aimWithGuides(flange, [], { x: 10.2, y: 17.1 }, pointerReach, true).guides.length, 1);
   // A whole millimetre that lies on a guide shows the guide.
   assert.equal(aimWithGuides(plate, [], { x: -17.2, y: 19.1 }, pointerReach, true).guides.length, 1);
+});
+
+test('a hand can catch a guide that is not on whole millimetres, and stay on it', () => {
+  // The rule before this one let a guide win only where it was nearer than the whole
+  // millimetre: a band half a millimetre wide, 2 pixels on a laptop and 1 on a phone.
+  let steps = 0;
+  let onCircle = 0;
+  let betweenBolts = 0;
+  // Walking around the bolt circle a fifth of a millimetre outside it, a tenth at a time.
+  for (let along = 0; along < 36.2 * Math.PI * 2; along += 0.1) {
+    const angle = along / 36.2;
+    const aim = aimWithGuides(flange, [], { x: 36.2 * Math.cos(angle), y: 36.2 * Math.sin(angle) }, pointerReach, true);
+    steps += 1;
+    if (Math.abs(Math.hypot(aim.point.x, aim.point.y) - 36) < 0.02) onCircle += 1;
+    if (aim.guides.length === 2) betweenBolts += 1;
+  }
+  assert.ok(onCircle / steps > 0.97, `on the circle for ${((onCircle / steps) * 100).toFixed(1)}% of the walk`);
+  // Twelve crossings (a bolt, then halfway to the next), each taken from 0.8 mm either side.
+  assert.ok(betweenBolts / steps > 0.07, `at a crossing for ${((betweenBolts / steps) * 100).toFixed(1)}% of the walk`);
+  // Across the circle: from 0.6 mm on either side the circle has the aim at nine spots in ten
+  // (the tenth is a whole millimetre the pointer is nearly on).
+  for (const radius of [35.4, 36.6]) {
+    let caught = 0;
+    for (let degrees = 0; degrees < 360; degrees++) {
+      const angle = (degrees * Math.PI) / 180;
+      const aim = aimWithGuides(flange, [], { x: radius * Math.cos(angle), y: radius * Math.sin(angle) }, pointerReach, true);
+      if (Math.abs(Math.hypot(aim.point.x, aim.point.y) - 36) < 0.02) caught += 1;
+    }
+    assert.ok(caught / 360 > 0.9, `from ${radius} mm out: ${caught} of 360`);
+  }
 });
 
 test('a round part gives no across-and-up guides through its bolts, and none close to its centre', () => {
@@ -138,7 +170,8 @@ test('a part full of holes still leaves most of its face free of guides', () => 
   const rings = [...copiesAround({ kind: 'hole', x: 20, y: 0, diameter: 10 }, { x: 0, y: 0 }, 6), ...copiesAround({ kind: 'hole', x: 18, y: 31.177, diameter: 6 }, { x: 0, y: 0 }, 6)];
   assert.ok(shareCaught(plate, []) < 0.2);
   assert.ok(shareCaught(plate, scattered) < 0.4);
-  assert.ok(shareCaught(flange, []) < 0.2);
+  assert.ok(shareCaught(flange, []) < 0.2 && shareCaught(flange, []) > 0.1);
+  assert.ok(shareCaught(plate, []) > 0.08);
   assert.ok(shareCaught(flange, rings) < 0.25);
   assert.ok(shareCaught(flange, scattered) < 0.35);
 });
@@ -276,6 +309,70 @@ test('designs aimed with the guides and repeated around the centre cut cleanly o
     }
   }
   assert.ok(finished >= 200, `ran ${finished} finished parts`);
+  assert.deepEqual(failures, []);
+});
+
+/**
+ * Rings of holes as "Repeat" makes them on the guides: on the lines through the bolts, halfway
+ * between them and a quarter of the way, a whole number of millimetres out, as many holes as
+ * bolts, each ring kept only if its walls stand.
+ */
+function ringsOfHoles(order: Order, diameters: number[]): Cut[] {
+  const ring = boltCircleOf(order.blank)!;
+  const centre = centreOf(order.blank);
+  const box = bounds(order.blank.outline);
+  const outer = ((box.maxX - box.minX) / 2) * Math.cos(Math.PI / 64);
+  const count = ring.angles.length;
+  const step = (Math.PI * 2) / count;
+  const wall = order.minimumWall + 0.02;
+  const cuts: Array<Extract<Cut, { kind: 'hole' }>> = [];
+  for (const diameter of diameters) {
+    for (let radius = 8; radius < outer; radius++) {
+      for (const angle of [ring.angles[0]! + step / 2, ring.angles[0]!, ring.angles[0]! + step / 4]) {
+        const first: Cut = { kind: 'hole', x: Math.round((centre.x + radius * Math.cos(angle)) * 1000) / 1000, y: Math.round((centre.y + radius * Math.sin(angle)) * 1000) / 1000, diameter };
+        const copies = withCopies(first, centre, { mirrorLeftRight: false, mirrorTopBottom: false, around: count }).filter((copy) => copy.kind === 'hole');
+        if (copies.length !== count || problemsWith(order.blank, copies, order.minimumWall).length > 0) continue;
+        const all = [...cuts, ...copies];
+        const tooClose = copies.some(
+          (copy) =>
+            outer - Math.hypot(copy.x - centre.x, copy.y - centre.y) - copy.diameter / 2 < wall ||
+            order.blank.boltHoles.some((bolt) => Math.hypot(copy.x - bolt.x, copy.y - bolt.y) - copy.diameter / 2 - bolt.diameter / 2 < wall) ||
+            all.some((other) => other !== copy && Math.hypot(copy.x - other.x, copy.y - other.y) - copy.diameter / 2 - other.diameter / 2 < wall),
+        );
+        if (!tooClose) cuts.push(...copies);
+      }
+    }
+  }
+  return cuts;
+}
+
+test('"Repeat" alone, with the two drills of a new shop, meets every flange order', async () => {
+  // "Repeat" was built for round parts (Darren's flange of 20 Dec 2026). If rings on the guides
+  // could not get a flange under its limit, the tool would not finish the order it is offered for.
+  const engine = await loadSculta();
+  const failures: string[] = [];
+  let flanges = 0;
+  for (let level = 1; level <= 7; level++) {
+    for (let seed = 1; seed <= 30; seed++) {
+      const order = generateOrder(seed * 7919 + level, { level, materials: ['aluminium', 'steel', 'brass', 'titanium'], now: 0, payBonus: 0 });
+      if (order.shape !== 'flange') continue;
+      flanges += 1;
+      const met = [[10, 6], [6]].some((diameters) => {
+        const cuts = ringsOfHoles(order, diameters);
+        const session = engine.createSession();
+        try {
+          if (!session.eval(finishedPartScript(order.blank, cuts), { strict: true }).ok) return false;
+          const measured = measurePart(session, 'part', wallCheck(order.blank, cuts));
+          const weight = measured.volume * materials[order.blank.material].density;
+          return measured.pieces === 1 && weight <= order.weightLimit && (measured.thinnestWall === null || measured.thinnestWall >= order.minimumWall - 0.05);
+        } finally {
+          session.free();
+        }
+      });
+      if (!met) failures.push(`level ${level} seed ${seed}`);
+    }
+  }
+  assert.ok(flanges >= 30, `${flanges} flange orders`);
   assert.deepEqual(failures, []);
 });
 

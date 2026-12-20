@@ -437,11 +437,11 @@ The specs in this folder automate them.
   balanced across the holes they put, with the existing holes where the client's bolts go:
   could we add alignment?"); how it works is KAI's proposal. A guide is a thin green line
   across the part (green, and not dashed, so it is not taken for a dashed keep-out ring).
-  Under a mouse or a finger a guide never takes a whole-millimetre spot away: the aim goes
-  to the guide only when the pointer is nearer to it than to the whole millimetre, so a
-  click exactly on a whole millimetre always lands there. (A guide that itself lies on whole
-  millimetres pulls a little more: 0.3 mm.) Where the aim is held by one guide and another
-  crosses it within 0.8 mm, the aim takes the crossing. Guides run through: the centre of the part, each bolt hole, the
+  Under a mouse or a finger the aim is caught by a guide within 5 pixels (7 under a finger;
+  between 0.6 and 1.2 mm, and 0.8 and 1.6 mm), unless the pointer is five times nearer to a
+  whole millimetre than to the guide. The spot just beside a guide can therefore only be had
+  with the guides off (2.18). Where the aim is held by one guide and another crosses it within the same distance,
+  the aim takes the crossing. Guides run through: the centre of the part, each bolt hole, the
   three cuts nearest the pointer, and halfway between neighbouring bolt holes. Only the
   nearest cuts count: with every cut a guide, a part full of holes caught the aim nearly
   everywhere
@@ -468,8 +468,8 @@ The specs in this folder automate them.
 - Away from the guides nothing changed: a click 5.3 mm right and 7.4 mm above centre cuts at
   5 mm and 7 mm, and no guide shows. After that click, with the pointer left where it is, no
   outline appears at the centre of the plate (the click puts the keyboard's focus on the part)
-- Nearer to the whole millimetre than to the guide, the whole millimetre has it: a click 5.4
-  mm left and 18.3 mm above centre cuts at 5 mm and 18 mm
+- Almost on a whole millimetre, well off the guide, the whole millimetre has it: a click 5.1
+  mm left and 18.1 mm above centre cuts at 5 mm and 18 mm
 - With the arrow keys, which step whole millimetres: a guide that lies exactly on a half
   millimetre (a bolt hole 33.5 mm from the centre, for one) is a stop of its own between the
   two whole millimetres either side, so it can be reached and no press is lost
@@ -477,14 +477,13 @@ The specs in this folder automate them.
 ### 2.18 Guide lines can be switched off, and Alt aims without them
 
 - **Source:** KAI's decision, 20 Dec 2026, from how drawing and CAD programs handle it (a
-  held key or a switch; searched the same day). The arrow keys step whole millimetres, so for
-  them the nearest guide within half a millimetre always wins: the switch and Alt are how a
-  keyboard or a mouse gets the spot beside a guide, and how the lines are hidden. The switch
-  stays as set while Kerf is open. It is not shown on a phone: under a finger a guide never
-  takes a spot away, and there is no key to press
+  held key or a switch; searched the same day). A guide holds the aim within its reach, so
+  the spot just beside a guide can only be had with the guides off: the switch (on a phone
+  too) and, with a keyboard, G or Alt held. The switch stays as set while Kerf is open
 - **Starting state:** a new shop, the Halden Aero order open on the bench, on a laptop
 - **Writes data:** No
-- **Automated:** `bench.spec.ts` (laptop size only)
+- **Automated:** `bench.spec.ts` (laptop size only: Alt and G need a keyboard; the switch
+  under a finger is checked in 2.19)
 - **Reviewed:** no
 
 **Steps**
@@ -645,7 +644,7 @@ The specs in this folder automate them.
 ### 2.19 A finger shows where the cut will land before it cuts
 
 - **Source:** KAI's decision, 20 Dec 2026: a tap cut at once, so on a phone no guide was
-  ever seen, and a finger hides the spot it presses. Under a finger a crossing is taken from further off: 7
+  ever seen, and a finger hides the spot it presses. Under a finger a guide catches from further off: 7
   pixels, between 0.8 and 1.6 mm
 - **Starting state:** a new shop, the Halden Aero order open on the bench, on a touch screen
 - **Writes data:** No
@@ -666,6 +665,8 @@ The specs in this folder automate them.
 - A finger that slides off the part and lifts there cuts nothing, without a refusal
 - A second finger arriving turns the view and cuts nothing, as before
 - With "Erase" chosen, a finger that slides across a cut leaves it: erasing wants a tap
+- With "Guide lines" switched off, a tap 10.2 mm right and 18.4 mm above centre cuts at 10 mm
+  and 18 mm (with them on it would be caught by the bolt holes' line, 19 mm above)
 - On a phone the cutting tools are wider than the screen and scroll sideways: their far edge
   fades while there is more, and "Move" and "Erase" come before the mill tools, so they are
   in view from the first order on

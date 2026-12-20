@@ -84,6 +84,9 @@ test('captures a grown shop', async ({ page }, testInfo) => {
   });
   await page.getByRole('button', { name: /^Order from/ }).first().click();
   await expect(page.getByLabel('Weight', { exact: true })).not.toHaveText('…');
+  // Guides off: this clicks a packed grid blind, and a guide would hold the clicks that land near it.
+  const guides = page.getByRole('button', { name: 'Guide lines' });
+  if ((await guides.getAttribute('aria-pressed')) === 'true') await guides.click();
   const tens = gridOfHoles(order.blank, order.minimumWall, 10);
   const sixes = gridOfHoles(order.blank, order.minimumWall, 6);
   const useTens = tens.length * 100 >= sixes.length * 36;

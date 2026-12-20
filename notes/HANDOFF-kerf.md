@@ -27,7 +27,9 @@ expand/refine the game as you see fit. You own the codebase." The session went o
 - **A second reader went through this bench code** and found seven faults (one of them:
   erasing a ring could leave one hole behind). All are fixed, each with a test or spec
   (`kerf-notes`, same section).
-- **Checks on this state:** named in the message of the newest commit.
+- **Proved with the engine:** rings made with "Repeat" alone, with the two drills of a new
+  shop, meet every flange order at levels 1 to 7.
+- **Checks on this state:** named in the message of the newest commit that begins "Kerf:".
 
 **What Darren decided on 20 Dec 2026** (asked one by one)
 - Push the 31 commits: yes, done.
@@ -42,14 +44,14 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   alternatives. They are made; the choice is still his (next steps, 1).
 
 **Decided for you while you were out the second time** (each can be undone by reverting)
-- A guide never takes a whole-millimetre spot away: under a mouse or a finger the aim goes
-  to a guide only when the pointer is nearer to it than to the whole millimetre. Two stronger
-  pulls were built and dropped the same day: with a pull of 0.8 mm, 17 of 140 orders could not
-  be met by a careful player (`kerf-notes` has the measurements). The price: a guide that is
-  not on whole millimetres (most guides of a round part) is a band half a millimetre wide,
-  about 4 pixels on a laptop. Cuts can now sit off whole millimetres, to 0.001 mm.
+- **How strongly a guide catches the aim is a matter of feel, and yours to judge by hand.**
+  It went through four rules in one day (`kerf-notes`, "The rule of the aim"). Now: a guide
+  catches within 5 pixels (7 under a finger). The price: the spots just beside a guide need
+  the guides off ("Guides", G, or Alt held), and a player who packs holes as closely as the
+  walls allow may need that to meet a tight order. A weaker catch costs nothing but is hard
+  to hit. Guides are on when a shop starts: also yours to say.
+- Cuts can now sit off whole millimetres, to 0.001 mm.
 - Only the centre, the bolt holes and the three cuts nearest the pointer give guides.
-- "Guides" (key G) and Alt switch the guides off; the switch is not shown on a phone.
 - On a phone the mill tools come after "Move" and "Erase" in the cutting tools, and a bar
   that scrolls fades at its far edge.
 - A finger now cuts where it lifts, not where it first touched, and a slide no longer cancels

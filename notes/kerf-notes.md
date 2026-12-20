@@ -112,30 +112,48 @@ he wanted help lining holes up with the client's bolt holes.
 - **Guide lines** (`src/game/alignment.ts`, plan 2.12, 2.13, 2.18). Drawn as unbroken green
   lines with a small cross at the aim (`BenchView.showAlignment`): the first version was
   dashed ink, which read as one more dashed keep-out ring.
-- **The rule of the aim, and the two rules it replaced.** Under a mouse or a finger a guide
-  never takes a whole-millimetre spot away: the aim goes to a guide only when the pointer is
-  nearer to it than to the whole millimetre (a guide's point that is itself on whole
-  millimetres counts 0.3 mm nearer, since it cannot move such a click). Once a guide holds the
-  aim, a crossing on it within reach (0.8 mm; 7 pixels under a finger, up to 1.6 mm) takes it,
-  unless it is twice as far as the whole millimetre. So a click exactly on a whole millimetre
-  always lands there. The arrow keys step whole millimetres and have no other way onto a
-  guide: for them the nearest guide nearer than 0.5 mm always wins.
-  - First rule (commit `fc9d669`): every guide within 0.8 mm won. With every cut a guide, 73%
-    of a flange with a dozen holes caught the aim.
-  - Second rule (`1fe25b7`): fewer guides, same pull. Measured on 20 Dec 2026 with a careful
-    player (each point of the proof grid aimed through the guides, a hole that leaves a thin
-    wall not drilled): 17 of 140 orders could not be met, two of them at level 1. The weight
-    limits sit so close to what the grid removes that any pull costs holes; even a pull of
-    0.2 mm left 6 orders unmet.
-  - Now: `alignment.test.ts` checks on every blank shape that a pointer on a whole
-    millimetre lands on it. The bot and the look runs play with the guides on.
+- **The rule of the aim, and the three it replaced** (all on 20 Dec 2026). Two things must
+  both hold: a hand can catch a guide and stay on it, and a click exactly on a whole
+  millimetre lands there (the proof that every order can be met, and the bot, are made of
+  such clicks).
+  - Now: under a mouse or a finger the nearest guide within reach wins, unless the pointer is
+    five times nearer to the whole millimetre than to the guide. The reach is a width on
+    screen, 5 pixels (7 under a finger), kept between 0.6 and 1.2 mm (0.8 and 1.6): a flange
+    is 4.8 pixels to the millimetre on a laptop and 2.3 on a phone. Once a guide holds the
+    aim, a crossing on it within the same distance takes it. The arrow keys step whole
+    millimetres and have no other way onto a guide: for them the nearest guide nearer than
+    0.5 mm always wins. `alignment.test.ts`: a pointer on a whole millimetre lands on it, on
+    every blank shape; walking round the bolt circle 0.2 mm off it, the aim is on the circle
+    for more than 97% of the way; from 0.6 mm off, at more than nine spots in ten.
+  - First (`fc9d669`): every guide within 0.8 mm won, and every cut gave guides: 73% of a
+    flange with a dozen holes caught the aim.
+  - Second (`1fe25b7`): fewer guides, same pull. With a careful player (each point of the
+    proof grid aimed through the guides, a hole that leaves a thin wall not drilled) 17 of
+    140 orders could not be met, two at level 1: the weight limits sit so close to what the
+    grid removes that any pull costs holes (a pull of 0.2 mm still left 6 unmet).
+  - Third (`582fb07`): a guide won only where it was nearer than the whole millimetre. No
+    order lost, but a guide off whole millimetres was a band half a millimetre wide: 2 pixels
+    on a laptop, 1 on a phone. Not catchable by hand.
+  - What the rule now costs: the spots just beside a guide can only be had with the guides
+    off ("Guides", G, or Alt held). In the logic a pointer exactly on a whole millimetre
+    lands there, but a real pointer is true to a pixel (0.14 mm on a laptop plate, 0.43 mm on
+    a phone flange), so on screen that does not hold near guides. The bot showed it the same
+    evening: clicking the proof grid blind at phone size with the guides on, it could not get
+    one titanium plate under its limit. The bot and the look runs that click that grid switch
+    the guides off (`switchGuidesOff`); the proof that every order can be met
+    (`orders.test.ts`) is for whole millimetres, which is what the bench gives with the
+    guides off. "Repeat" needs no such care: rings made with it on the guides, with the 6 and
+    10 mm drills alone, meet every flange order (`alignment.test.ts`, 30 seeds a level).
+  - Open, and Darren's to judge by hand: whether guides should be on when a shop starts, and
+    how strongly they should catch. A weaker catch costs nothing but is hard to hit; a
+    stronger one is easy to hit and takes the spots beside it.
 - **What gives a guide.** Always the centre lines. On a part whose bolts sit evenly on one
   circle (flanges): the bolt circle, a line from the centre through each bolt and one halfway
   between neighbours, starting 8 mm out. On other parts: the lines across and up through each
   bolt hole and halfway between neighbours. And the three cuts nearest the pointer, in the
   same way.
-- **"Guides" (key G) and Alt** switch the guides off: for the keyboard, to get the spot beside
-  a guide, and for anyone to hide the lines. The switch is not shown on a phone.
+- **"Guides" (key G) and Alt** switch the guides off, to get the spot beside a guide or to
+  hide the lines. The switch shows on a phone too.
 - **A finger** (plan 2.19) shows the outline and the guides while it is down, can slide, and
   cuts where it lifts. Before, a tap cut at once and a slide of 3 mm cancelled it. Lifting
   off the part cancels without a refusal. Erasing still wants a tap: a slide of 3 mm erases

@@ -242,8 +242,8 @@ test('A hole is caught by the line through the client’s bolt holes, and a guid
   expect((await cutsOf(page, 'order-first'))[2]).toEqual({ kind: 'hole', x: 5, y: 7, diameter: 10 });
   // The click put the keyboard's focus on the part: that alone draws no outline at the centre.
   expect(await guidesShown(page)).toBe(0);
-  // Nearer to the whole millimetre than to the guide, the whole millimetre has it.
-  await clickPart(page, -5.4, 18.3);
+  // Almost on a whole millimetre, well off the guide: the whole millimetre has it.
+  await clickPart(page, -5.1, 18.1);
   await expect.poll(async () => (await cutsOf(page, 'order-first'))[3]).toEqual({ kind: 'hole', x: -5, y: 18, diameter: 10 });
 });
 
@@ -429,7 +429,7 @@ test('The first round part points at "Repeat"', { tag: ['@plan-2.17'] }, async (
 });
 
 test('Guide lines can be switched off, and Alt aims without them', { tag: ['@plan-2.18'] }, async ({ page, isMobile }) => {
-  test.skip(isMobile, 'the switch and Alt are for a mouse and a keyboard');
+  test.skip(isMobile, 'Alt and G need a keyboard; the switch under a finger is in 2.19');
   await openFirstOrder(page);
   const guides = page.getByRole('button', { name: 'Guide lines' });
   await test.step('Step 1: on at first', async () => {
@@ -545,8 +545,18 @@ test('A finger shows where the cut will land before it cuts', { tag: ['@plan-2.1
   await finger('touchStart', -17, 19);
   await finger('touchEnd');
   await expect.poll(async () => (await cutsOf(page, 'order-first')).length).toBe(0);
-  // The editing tools hold no "Guides" switch on a phone.
-  await expect(page.getByRole('button', { name: 'Guide lines' })).toBeHidden();
+  // A phone has the "Guides" switch too: it is how a finger gets the spot beside a guide.
+  const guides = page.getByRole('button', { name: 'Guide lines' });
+  await expect(guides).toHaveAttribute('aria-pressed', 'true');
+  await guides.click();
+  await expect(guides).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Drill 10 mm' }).click();
+  await finger('touchStart', -17, 18.6);
+  await finger('touchEnd');
+  await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 19, diameter: 10 }]);
+  await finger('touchStart', 10.2, 18.4);
+  await finger('touchEnd');
+  await expect.poll(async () => (await cutsOf(page, 'order-first'))[1]).toEqual({ kind: 'hole', x: 10, y: 18, diameter: 10 });
 });
 
 test('"Move" picks a cut up and puts it down somewhere else', { tag: ['@plan-2.20'] }, async ({ page }) => {

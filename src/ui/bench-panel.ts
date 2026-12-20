@@ -77,11 +77,13 @@ const stationLabels = ['Saw', 'Drill', 'Mill', 'Check', 'Pack'];
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 const snap = (value: number, step = 1) => Math.round(value / step) * step;
 
-/** How near a guide catches the aim, in millimetres: about six pixels under a pointer. */
-const pointerReach = 0.8;
-/** Under a finger the catch is this many screen pixels wide, within the limits below, in millimetres. */
-const touchReachPixels = 7;
-const widestTouchReach = 1.6;
+/**
+ * How near a guide catches the aim: a width on screen, since a hand aims in pixels and a part
+ * can be 2 or 7 pixels to the millimetre, kept between limits in millimetres so that a small
+ * part on a phone is not all guide.
+ */
+const reachUnderMouse = { pixels: 5, narrowest: 0.6, widest: 1.2 };
+const reachUnderFinger = { pixels: 7, narrowest: 0.8, widest: 1.6 };
 /** The arrow keys step whole millimetres: only a guide closer than the next step catches them. */
 const keyboardReach = 0.5;
 /** How an aim was made: how far a guide reaches, whether guides are left out (Alt held), and whether the arrow keys made it. */
@@ -254,8 +256,17 @@ export class BenchPanel {
       node.append(svg(button.icon), element('span', { class: 'tool-name' }, button.label.replace('Drill ', '').replace('Hole saw ', '').replace('Isogrid ', '')));
       node.addEventListener('click', () => this.chooseTool(button));
       this.toolElements.set(button, node);
-      tools.append(node);
     }
+    // On a phone the bar is wider than the screen: the mill tools go last, so "Move" and
+    // "Erase", wanted from the first order on, do not start off screen. The buttons themselves
+    // are put in that order, so the keyboard and a screen reader meet them as the eye does.
+    const orderTools = () => {
+      const milled = (button: ToolButton) => button.tool.kind === 'pocket' || button.tool.kind === 'slot' || button.tool.kind === 'triangle';
+      const inOrder = phoneLayout.matches ? [...toolButtons.filter((button) => !milled(button)), ...toolButtons.filter(milled)] : toolButtons;
+      tools.append(...inOrder.map((button) => this.toolElements.get(button)!));
+    };
+    orderTools();
+    phoneLayout.addEventListener('change', orderTools);
     ui.mirrorX = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror left to right', 'aria-pressed': 'false', title: 'Mirror left to right (X)' });
     ui.mirrorX.append(svg(icons.mirrorX), element('span', { class: 'tool-name' }, 'Mirror ↔'));
     ui.mirrorY = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror top to bottom', 'aria-pressed': 'false', title: 'Mirror top to bottom (V)' });
@@ -653,13 +664,14 @@ export class BenchPanel {
     return aim.point;
   }
 
-  private touchReach(): number {
-    return Math.min(widestTouchReach, Math.max(pointerReach, touchReachPixels / this.view.pixelsPerMillimetre()));
+  private reachOf(event: PointerEvent): number {
+    const reach = event.pointerType === 'touch' ? reachUnderFinger : reachUnderMouse;
+    return Math.min(reach.widest, Math.max(reach.narrowest, reach.pixels / this.view.pixelsPerMillimetre()));
   }
 
   /** The aim for a mouse, pen or finger: a finger gets a wider catch, and Alt held aims without guides. */
   private aimOf(event: PointerEvent): Point {
-    this.lastAim = { raw: this.view.pointerAt(event).point, reach: event.pointerType === 'touch' ? this.touchReach() : pointerReach, withoutGuides: event.altKey, byKeys: false };
+    this.lastAim = { raw: this.view.pointerAt(event).point, reach: this.reachOf(event), withoutGuides: event.altKey, byKeys: false };
     return this.moving ? this.aimWhileMoving(this.lastAim.raw, this.lastAim) : this.aim(this.lastAim.raw, this.lastAim);
   }
 

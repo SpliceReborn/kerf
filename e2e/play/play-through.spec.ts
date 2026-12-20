@@ -3,7 +3,7 @@
 // it looks for faults that only show after the first order (errors in the console, an order
 // that cannot be started, a line that stops). Runs when asked for, by path.
 import { test, expect, type Page } from '@playwright/test';
-import { clickPart, openShopWithoutTour } from '../game/kerf.ts';
+import { clickPart, openShopWithoutTour, switchGuidesOff } from '../game/kerf.ts';
 import { gridOfHoles } from '../../src/game/auto-program.ts';
 import type { GameState } from '../../src/game/state.ts';
 
@@ -20,6 +20,7 @@ async function designAndMake(page: Page, problems: string[]): Promise<boolean> {
   await card.click();
   const weight = page.getByLabel('Weight', { exact: true });
   await expect(weight).not.toHaveText('…');
+  await switchGuidesOff(page);
   const tens = gridOfHoles(order.blank, order.minimumWall, 10);
   const sixes = gridOfHoles(order.blank, order.minimumWall, 6);
   const useTens = tens.length * 100 >= sixes.length * 36;
