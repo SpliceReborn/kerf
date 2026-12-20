@@ -37,10 +37,10 @@ function saveGame(state: GameState): void {
  * Runs the shop for the time since `leftAt` (clock milliseconds), when that was long enough to
  * matter. Returns what it did, or null when nothing was delivered: then there is nothing to say.
  */
-function workedWhileAway(state: GameState, leftAt: number | undefined): AwayReport | null {
+function workedWhileAway(state: GameState, leftAt: number | undefined, heldOrderId: string | null = null): AwayReport | null {
   const awaySeconds = leftAt === undefined ? 0 : (Date.now() - leftAt) / 1000;
   if (awaySeconds < shortestAwaySeconds) return null;
-  const report = advanceWhileAway(state, awaySeconds);
+  const report = advanceWhileAway(state, awaySeconds, heldOrderId);
   return report.orders > 0 ? report : null;
 }
 
@@ -85,7 +85,8 @@ export async function startApp(): Promise<void> {
 
   const started = performance.now();
   // Loads Sculta into the bench's own worker now, so the first order opens without waiting.
-  void runSculta([], 'interactive');
+  // A failure here is reported by the model build below, which uses the same engine.
+  runSculta([], 'interactive').catch(() => undefined);
   const library = await buildLibrary((_, done, total) => opening.progress(done, total));
   const buildMilliseconds = scultaStatistics.milliseconds;
   const factory = new FactoryView(stage, library);
@@ -97,6 +98,7 @@ export async function startApp(): Promise<void> {
   await stage.prepareShaders();
 
   let speed: Speed = 1;
+  let benchOpenedFor = '';
   let lastCameraTouch = 0;
   stage.controls.addEventListener('start', () => {
     lastCameraTouch = performance.now();
@@ -107,6 +109,10 @@ export async function startApp(): Promise<void> {
       bench.open(order);
       stage.hidden = true;
       tour.update();
+      // The bench covers the floor: the floor's buttons leave the Tab order while it is open.
+      // After the tour has moved its card onto the bench, so the card stays usable.
+      floor.root.inert = true;
+      benchOpenedFor = order.id;
     },
     speedChanged: (value) => (speed = value),
     bought: (purchase) => {
@@ -158,8 +164,10 @@ export async function startApp(): Promise<void> {
       floor.toggleShop(false);
       return;
     }
-    // On a button, a switch or the volume slider, Space keeps its usual meaning.
-    if (event.key !== ' ' || (event.target instanceof Element && event.target.closest('button, input, select, textarea, a'))) return;
+    if (event.key !== ' ' || !(event.target instanceof Element)) return;
+    // On a button, a switch or the volume slider, Space keeps its usual meaning. The speed
+    // buttons are the exception: after clicking one, Space is still expected to pause.
+    if (event.target.closest('button, input, select, textarea, a') && !floor.speeds.contains(event.target)) return;
     event.preventDefault();
     floor.togglePause();
   });
@@ -179,8 +187,11 @@ export async function startApp(): Promise<void> {
     },
     closed: () => {
       stage.hidden = false;
+      floor.root.inert = false;
       floor.refresh();
       tour.update();
+      // Focus goes back to where the player came from: the order's card, if it is still there.
+      floor.orderCard(benchOpenedFor)?.focus({ preventScroll: true });
     },
     changed: () => tour.update(),
     openShop: () => floor.toggleShop(true),
@@ -211,7 +222,7 @@ export async function startApp(): Promise<void> {
   let sinceSave = 0;
   stage.onFrame.add((realSeconds) => {
     const gameSeconds = realSeconds * speed;
-    if (gameSeconds > 0) advance(state, gameSeconds);
+    if (gameSeconds > 0) advance(state, gameSeconds, bench.openOrderId());
     factory.sync(state, gameSeconds, realSeconds);
     floorSounds.sync(state, speed === 0, bench.isOpen());
     floor.placeLabels();
@@ -238,7 +249,7 @@ export async function startApp(): Promise<void> {
       hiddenAt = Date.now();
       return;
     }
-    const report = speed === 0 ? null : workedWhileAway(state, hiddenAt);
+    const report = speed === 0 ? null : workedWhileAway(state, hiddenAt, bench.openOrderId());
     hiddenAt = undefined;
     if (!report) return;
     // The dialog says it all: no burst of old messages and payment sounds.

@@ -59,6 +59,27 @@ test('the wall between a hole and the edge of the blank is measured', async () =
   assert.ok((through.thinnestWall ?? 0) >= order.minimumWall, `wall ${through.thinnestWall}`);
 });
 
+// Asked of the list itself, not the final figure: the sampled analysis can find a wall by luck.
+test('walls between cuts that each run through the edge are still sent to Sculta', () => {
+  // Two notches in the top edge (y = 27), 2 mm apart: solids 1 to 4 are the bolt holes.
+  const notches = wallCheck(order.blank, [hole(-6, 25), hole(6, 25)]);
+  assert.ok(notches.pairs.length > 0 && notches.solids.length >= 2, 'the pair of notches is listed');
+  assert.ok(notches.solids.some((solid) => solid.includes('(-6, 25,')) && notches.solids.some((solid) => solid.includes('(6, 25,')));
+  // A chain of holes from the top edge and one from the bottom, with a 4 mm bridge between
+  // (0, 0) and (0, 14).
+  const chains = wallCheck(order.blank, [hole(0, 0), hole(0, -8), hole(0, -16), hole(0, -24), hole(0, 14), hole(0, 20), hole(0, 26)]);
+  const bridge = chains.pairs.some(([a, b]) => {
+    const pair = [chains.solids[a]!, chains.solids[b]!];
+    return pair.some((solid) => solid.includes('at=(0, 0,')) && pair.some((solid) => solid.includes('at=(0, 14,'));
+  });
+  assert.ok(bridge, `the bridge is listed: ${JSON.stringify(chains)}`);
+});
+
+test('two notches in one edge leave the wall between them', async () => {
+  const measured = await measureWithWalls([hole(-6, 25), hole(6, 25)]);
+  assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 2) < 0.05, `wall ${measured.thinnestWall}`);
+});
+
 test('the four holes of the first order leave a 4 mm wall', async () => {
   const measured = await measureWithWalls([hole(-17, 0), hole(0, 0), hole(17, 0), hole(0, 14)]);
   assert.ok(measured.thinnestWall !== null && Math.abs(measured.thinnestWall - 4) < 0.05, `wall ${measured.thinnestWall}`);

@@ -8,6 +8,8 @@ class WorkerLane {
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   private nextId = 1;
   private pending = new Map<number, (response: JobResponse) => void>();
+  /** Set when the worker itself could not start: every job then fails at once, none waits for ever. */
+  private failure: string | null = null;
 
   constructor() {
     this.worker.onmessage = (event: MessageEvent<JobResponse>) => {
@@ -15,10 +17,16 @@ class WorkerLane {
       this.pending.delete(event.data.id);
       resolve?.(event.data);
     };
+    this.worker.onerror = (event) => {
+      this.failure = event.message || 'its worker did not start';
+      for (const [id, resolve] of this.pending) resolve({ id, results: [], fatal: this.failure });
+      this.pending.clear();
+    };
   }
 
   run(steps: Step[]): Promise<JobResponse> {
     const id = this.nextId++;
+    if (this.failure !== null) return Promise.resolve({ id, results: [], fatal: this.failure });
     const request: JobRequest = { id, steps };
     return new Promise((resolve) => {
       this.pending.set(id, resolve);

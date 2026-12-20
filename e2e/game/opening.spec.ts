@@ -76,3 +76,16 @@ test('After ten minutes away the shop has finished the order and says so', { tag
   await expect(page.getByText('Idle: pick an order')).toBeVisible();
   await expect(page.getByText(/Halden Aero paid/)).toHaveCount(0);
 });
+
+test('If the factory cannot be built, Kerf says why and offers to reload', { tag: ['@plan-1.4'] }, async ({ page }) => {
+  // Sculta's engine file never arrives.
+  await page.route('**/*.wasm*', (route) => route.abort());
+  await test.step('Step 1: open Kerf', async () => {
+    await page.goto('/');
+  });
+  const problem = page.getByRole('alert');
+  await expect(problem.getByRole('heading', { name: 'Kerf could not start' })).toBeVisible({ timeout: 30_000 });
+  await expect(problem.getByText('Sculta, the engine that cuts every part, did not load. Check the connection, then reload.')).toBeVisible();
+  await expect(problem.getByRole('button', { name: 'Reload' })).toBeFocused();
+  await expect(page.getByText('Sculta is building the factory')).toHaveCount(0);
+});

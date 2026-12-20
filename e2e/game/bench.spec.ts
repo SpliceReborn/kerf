@@ -123,3 +123,22 @@ test('Undo takes a cut back and Redo puts it back', { tag: ['@plan-2.7'] }, asyn
   await expect(weight).toHaveText('69.9 g');
   await expect(redo).toBeDisabled();
 });
+
+test('An order open on the bench does not leave the board', { tag: ['@plan-2.8'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  await drillFourHoles(page);
+  // The order's time on the board runs out in two seconds.
+  await page.evaluate(() => {
+    const shop = (window as unknown as { kerf: { state(): { time: number; board: Array<{ id: string; expiresAt: number }> } } }).kerf.state();
+    shop.board.find((order) => order.id === 'order-first')!.expiresAt = shop.time + 2;
+  });
+  await test.step('Step 1: wait five seconds on the bench', async () => {
+    // A fixed wait on purpose: the scenario is about time passing with the bench open.
+    await page.waitForTimeout(5000);
+  });
+  await test.step('Step 2: make it', async () => {
+    await page.getByRole('button', { name: 'Make 8 on Line 1' }).click();
+  });
+  await expect(page.getByRole('dialog', { name: 'Halden Aero' })).toBeHidden();
+  await expect(page.getByLabel('Line 1: 0 of 8 packed')).toBeVisible();
+});

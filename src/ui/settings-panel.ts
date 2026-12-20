@@ -23,6 +23,7 @@ export class SettingsPanel {
   private volume = element('input', { type: 'range', id: 'settings-volume', min: 0, max: 100, step: 5, 'aria-label': 'Volume' });
   private volumeValue = element('output', { class: 'settings-value', for: 'settings-volume' });
   private playing = element('p', { class: 'settings-note', 'aria-live': 'polite' });
+  private confirmNewShop = element('dialog', { class: 'modal-card', 'aria-labelledby': 'new-shop-title' });
 
   constructor(hooks: SettingsHooks) {
     this.hooks = hooks;
@@ -46,11 +47,22 @@ export class SettingsPanel {
       hooks.showTour();
     });
     const restart = element('button', { type: 'button', class: 'quiet-button' }, svg(icons.restart), 'Start a new shop');
-    restart.addEventListener('click', () => {
-      if (!confirm('Start a new shop? This shop and its cash are lost.')) return;
+    restart.addEventListener('click', () => this.confirmNewShop.showModal());
+    // Asked in the page, with each button saying what it does; the safe one has the focus.
+    const keep = element('button', { type: 'button', class: 'quiet-button', autofocus: true }, 'Keep this shop');
+    const startNew = element('button', { type: 'button', class: 'primary danger' }, 'Start a new shop');
+    keep.addEventListener('click', () => this.confirmNewShop.close());
+    startNew.addEventListener('click', () => {
+      this.confirmNewShop.close();
       this.toggle(false);
       hooks.restart();
     });
+    this.confirmNewShop.append(
+      element('h2', { id: 'new-shop-title' }, 'Start a new shop?'),
+      element('p', { class: 'modal-lead' }, 'This shop, its machines and its cash are lost. Your sound choices are kept.'),
+      element('div', { class: 'modal-buttons' }, keep, startNew),
+    );
+    document.body.append(this.confirmNewShop);
 
     this.root.append(
       element('header', {}, element('h2', { id: 'settings-title' }, 'Settings'), closeButton),
@@ -68,7 +80,7 @@ export class SettingsPanel {
     });
     // A click anywhere else closes it, as menus do.
     document.addEventListener('pointerdown', (event) => {
-      if (this.root.hidden || !(event.target instanceof Node)) return;
+      if (this.root.hidden || !(event.target instanceof Node) || this.confirmNewShop.open) return;
       if (!this.root.contains(event.target) && !this.button.contains(event.target)) this.toggle(false);
     });
     this.refresh();

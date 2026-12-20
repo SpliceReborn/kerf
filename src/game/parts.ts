@@ -223,48 +223,51 @@ export interface WallCheck {
 
 /**
  * The walls Sculta should measure exactly, because its wall analysis samples the part and can
- * miss a thin one:
- * 1. cuts that overlap are one opening, and a cut through the edge joins the space around the
- *    blank, so no wall is counted inside one opening;
- * 2. of the walls between separate openings, the few thinnest by the bench's own estimate are
- *    listed. The estimate only chooses them: the distance that counts is Sculta's.
+ * miss a thin one. Of the walls between two cuts, or between a cut and the edge of the blank,
+ * the few thinnest by the bench's own estimate are listed. The estimate only chooses them: the
+ * distance that counts is Sculta's. Left out:
+ * 1. cuts that overlap: they are one opening, with no wall between them;
+ * 2. a gap whose middle lies inside another cut or outside the blank: that wall is already
+ *    cut away (a hole drilled between two others, say);
+ * 3. the edge, for a cut that runs through it. Known limit: where such a cut also passes close
+ *    to another stretch of edge, only the sampled analysis looks.
  */
 export function wallCheck(blank: Blank, cuts: Cut[], pairLimit = 4): WallCheck {
   const ordered = machiningOrder(blank, cuts);
   const outlines = ordered.map(cutOutline);
   const circles = outlines.map(enclosingCircle);
-  // Opening 0 is the space around the blank; opening i + 1 is cut i.
-  const opening = Array.from({ length: outlines.length + 1 }, (_, index) => index);
-  const openingOf = (index: number): number => (opening[index] === index ? index : (opening[index] = openingOf(opening[index]!)));
-  const join = (a: number, b: number) => (opening[openingOf(a)] = openingOf(b));
+  // Solid 0 is the space around the blank; solid i + 1 is cut i.
   const toEdge = circles.map(({ centre }) => distanceToOutline(centre, blank.outline));
-  outlines.forEach((outline, i) => {
-    const { centre, radius } = circles[i]!;
-    const inside = (toEdge[i]! > radius && containsPoint(blank.outline, centre)) || outline.every((p) => containsPoint(blank.outline, p));
-    if (!inside) join(i + 1, 0);
-    for (let j = i + 1; j < outlines.length; j++) {
-      const other = circles[j]!;
-      const apart = Math.hypot(centre.x - other.centre.x, centre.y - other.centre.y) - radius - other.radius;
-      if (apart < 0 && overlaps(outline, outlines[j]!)) join(i + 1, j + 1);
-    }
-  });
+  /** True when the wall between two outlines still stands where they come closest. */
+  const wallStands = (gap: Gap, first: number, second: number): boolean => {
+    const middle = { x: (gap.from.x + gap.to.x) / 2, y: (gap.from.y + gap.to.y) / 2 };
+    if (!containsPoint(blank.outline, middle)) return false;
+    return !outlines.some((outline, k) => {
+      if (k === first || k === second) return false;
+      const { centre, radius } = circles[k]!;
+      return Math.hypot(middle.x - centre.x, middle.y - centre.y) <= radius && containsPoint(outline, middle);
+    });
+  };
   // The thinnest few, thinnest first. A pair that cannot beat the last one kept is not measured.
   const thinnest: Array<{ distance: number; pair: [number, number] }> = [];
   const cannotBeat = (nearest: number) => thinnest.length === pairLimit && nearest >= thinnest[pairLimit - 1]!.distance;
-  const consider = (distance: number, pair: [number, number]) => {
-    if (cannotBeat(distance)) return;
-    thinnest.push({ distance, pair });
+  const consider = (gap: Gap, first: number, second: number) => {
+    if (cannotBeat(gap.distance) || !wallStands(gap, first, second)) return;
+    thinnest.push({ distance: gap.distance, pair: [first + 1, second + 1] });
     thinnest.sort((a, b) => a.distance - b.distance);
     thinnest.length = Math.min(thinnest.length, pairLimit);
   };
   outlines.forEach((outline, i) => {
     const { centre, radius } = circles[i]!;
-    if (openingOf(i + 1) !== openingOf(0) && !cannotBeat(toEdge[i]! - radius)) consider(gapBetween(outline, blank.outline).distance, [0, i + 1]);
+    const inside = (toEdge[i]! > radius && containsPoint(blank.outline, centre)) || outline.every((p) => containsPoint(blank.outline, p));
+    // -1 stands for the edge: `consider` adds one, which makes it solid 0.
+    if (inside && !cannotBeat(toEdge[i]! - radius)) consider(gapBetween(outline, blank.outline), -1, i);
     for (let j = i + 1; j < outlines.length; j++) {
-      if (openingOf(i + 1) === openingOf(j + 1)) continue;
       const other = circles[j]!;
-      if (cannotBeat(Math.hypot(centre.x - other.centre.x, centre.y - other.centre.y) - radius - other.radius)) continue;
-      consider(gapBetween(outline, outlines[j]!).distance, [i + 1, j + 1]);
+      const apart = Math.hypot(centre.x - other.centre.x, centre.y - other.centre.y) - radius - other.radius;
+      if (cannotBeat(apart)) continue;
+      if (apart < 0 && overlaps(outline, outlines[j]!)) continue;
+      consider(gapBetween(outline, outlines[j]!), i, j);
     }
   });
   // Only the solids a pair names are sent to Sculta.

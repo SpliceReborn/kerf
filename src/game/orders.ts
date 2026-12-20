@@ -176,6 +176,11 @@ const shapesByLevel: Array<{ shape: ShapeName; level: number; make: (random: () 
   { shape: 'gusset', level: 3, make: gusset },
 ];
 
+/** The kinds of part that first appear in orders at this level. */
+export function shapesNewAtLevel(level: number): ShapeName[] {
+  return shapesByLevel.filter((entry) => entry.level === level).map((entry) => entry.shape);
+}
+
 /** Weight of a blank with its bolt holes drilled, in grams. */
 export function blankWeight(blank: Blank): number {
   // Sculta drills 32-sided holes, so measure the same polygon rather than a true circle.

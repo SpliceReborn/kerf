@@ -214,18 +214,25 @@ test('A new shop keeps the sound choices', { tag: ['@plan-6.7'] }, async ({ page
   await settingsButton(page).click();
   await soundSwitch(page, 'Music').click();
   await expect(soundSwitch(page, 'Music')).toHaveAttribute('aria-checked', 'false');
-  await test.step('Step 1: start a new shop', async () => {
-    let question = '';
-    page.once('dialog', (dialog) => {
-      question = dialog.message();
-      void dialog.accept();
-    });
+  const question = page.getByRole('dialog', { name: 'Start a new shop?' });
+  await test.step('Step 1: ask for a new shop', async () => {
     await panel(page).getByRole('button', { name: 'Start a new shop' }).click();
-    expect(question).toBe('Start a new shop? This shop and its cash are lost.');
+    await expect(question).toBeVisible();
+    await expect(question.getByText('This shop, its machines and its cash are lost. Your sound choices are kept.')).toBeVisible();
+    await expect(question.getByRole('button', { name: 'Keep this shop' })).toBeFocused();
+  });
+  await test.step('Step 2: keep this shop', async () => {
+    await question.getByRole('button', { name: 'Keep this shop' }).click();
+    await expect(question).toBeHidden();
+    await expect(page.getByLabel('Cash')).toHaveText('$150');
+  });
+  await test.step('Step 3: ask again and start a new shop', async () => {
+    await panel(page).getByRole('button', { name: 'Start a new shop' }).click();
+    await question.getByRole('button', { name: 'Start a new shop' }).click();
     await expect(page.getByLabel('Cash')).toHaveText('$600');
     await expect(panel(page)).toBeHidden();
   });
-  await test.step('Step 2: open Settings', async () => {
+  await test.step('Step 4: open Settings', async () => {
     await settingsButton(page).click();
   });
   await expect(soundSwitch(page, 'Music')).toHaveAttribute('aria-checked', 'false');

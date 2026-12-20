@@ -29,9 +29,12 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   holes once a third hole was added. The thinnest wall is now the smaller of that analysis
   and Sculta's exact distance, `clearance(a, b)`, between separate openings
   (`src/sculta/measure.ts`, one rule for the worker and the Node tests).
-  `wallCheck` in `src/game/parts.ts` only chooses which pairs to ask about: overlapping cuts
-  are one opening, a cut through the edge joins the space around the blank, and the four
-  thinnest pairs by its own estimate are sent. Cost: about 4 ms a bench click.
+  `wallCheck` in `src/game/parts.ts` only chooses which pairs to ask about: the four thinnest
+  walls by its own estimate, between two cuts or between a cut and the edge. It leaves out
+  cuts that overlap (one opening) and a gap whose middle is already cut away (a hole drilled
+  between two others). Cost: about 4 ms a bench click.
+  Known limit: for a cut that runs through the edge and also passes close to another stretch
+  of edge, only the sampled analysis looks at that second wall.
   The project rule "thinnest wall from its wall analysis" in `CLAUDE.md` is now incomplete;
   the file is Darren's to change.
 - **Make again.** A repeat order carries "Make again on Line N" under its card
@@ -49,6 +52,22 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   moved; a dot on "Shop" when something new can be bought (not during the tour); Space pauses
   and starts again; Escape closes the shop; the cash figure rolls to its new value; an order
   in its last minute on the board gets an orange bar.
+- **An order open on the bench stays on the board** (`advance(state, seconds, heldOrderId)`):
+  it used to expire under the player, with its cuts, and "Make" answered "Could not start:
+  missing". It keeps at least a minute after the bench closes.
+- **Progress panel.** The level, top left, is a button: it opens what the next three levels
+  need and bring (`unlockedAtLevel`, `shapesNewAtLevel`) and the last five deliveries.
+- **Starting cannot hang.** `src/ui/start-error.ts` replaces the opening title with the cause
+  and a "Reload" button. A Sculta worker that fails to start now fails its jobs at once
+  (`WorkerLane.onerror`); before, the page waited for ever at "0 models".
+- **Dialogs.** "Start a new shop?" is asked in the page (`.modal-card`), not by the browser's
+  confirm box; "Keep this shop" has the focus. The bench is a real modal: the floor behind is
+  `inert` while it is open, focus moves into it, and goes back to the order's card on close.
+  Dialogs are appended to `document.body`, outside the floor layer, or `inert` would catch them.
+- **Cash figure.** The `<output>` named "Cash" holds the exact figure and is visually hidden;
+  an `aria-hidden` copy rolls. Screen readers hear one figure per change, and specs read the
+  exact one. No roll under "reduce motion".
+- **Space** also pauses when the focus is on a speed button (the usual case after a click).
 - **Haze follows the camera.** The fixed haze washed the shop out on a phone with three
   lines (the camera stands 5,000 cm away there). `stage.ts` now starts it at 2.1 times the
   viewing distance.
@@ -109,7 +128,7 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - `src/game/orders.test.ts`: 49 orders across levels 1 to 7 and every metal can be met with a
   grid of 6 or 10 mm holes; each untouched blank meets its own minimum wall.
 - `src/models/station-models.test.ts`: every factory model builds in strict mode.
-- `e2e/game/plan.md`: 38 scenarios on 20 Dec 2026, passing on laptop and phone sizes;
+- `e2e/game/plan.md`: 41 scenarios on 20 Dec 2026, passing on laptop and phone sizes;
   section 5 (the tour) reviewed by Darren on 20 Dec 2026, the rest not yet.
 - `src/game/parts.test.ts`: the exact wall measurement (the three-hole case the sampled
   analysis misses, overlapping holes as one opening, a hole near and through the edge).

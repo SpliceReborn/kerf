@@ -441,7 +441,14 @@ function finishJob(state: GameState, line: Line): void {
   line.parts = [];
 }
 
-function refillBoard(state: GameState): void {
+/** An order open on the bench keeps at least this long on the board, so it cannot vanish mid-design. */
+export const heldOrderSeconds = 60;
+
+function refillBoard(state: GameState, heldOrderId: string | null): void {
+  if (heldOrderId !== null) {
+    const held = state.board.find((order) => order.id === heldOrderId);
+    if (held && held.expiresAt - state.time < heldOrderSeconds) held.expiresAt = state.time + heldOrderSeconds;
+  }
   // Checked 20 times a game second: most steps find nothing to do, and make no new lists.
   if (state.board.some((order) => order.expiresAt <= state.time)) {
     for (const order of state.board) if (order.expiresAt <= state.time) delete state.drafts[order.id];
@@ -478,15 +485,18 @@ function foremanStartsRepeats(state: GameState): void {
   }
 }
 
-/** Advances the game by `seconds`, in small steps so fast-forward keeps the same rules. */
-export function advance(state: GameState, seconds: number): void {
+/**
+ * Advances the game by `seconds`, in small steps so fast-forward keeps the same rules.
+ * `heldOrderId` is the order open on the bench, if any: it stays on the board meanwhile.
+ */
+export function advance(state: GameState, seconds: number, heldOrderId: string | null = null): void {
   let remaining = seconds;
   while (remaining > 0) {
     const step = Math.min(remaining, 0.05);
     remaining -= step;
     state.time += step;
     for (const line of state.lines) stepLine(state, line, step);
-    refillBoard(state);
+    refillBoard(state, heldOrderId);
     foremanStartsRepeats(state);
   }
 }
@@ -524,7 +534,7 @@ export interface AwayReport {
  * Runs the shop for the time the player was away, with the same rules as play: lines finish
  * their orders, the board turns over, and the foreman (if hired) keeps starting repeat orders.
  */
-export function advanceWhileAway(state: GameState, awaySeconds: number): AwayReport {
+export function advanceWhileAway(state: GameState, awaySeconds: number, heldOrderId: string | null = null): AwayReport {
   const seconds = Math.min(awaySeconds, longestAwaySeconds);
   const before = { cash: state.cash, reputation: state.reputation, level: level(state) };
   let orders = 0;
@@ -532,7 +542,7 @@ export function advanceWhileAway(state: GameState, awaySeconds: number): AwayRep
   // In half minutes: `deliveries` keeps only the last 20, and no half minute brings that many.
   for (let remaining = seconds; remaining > 0; remaining -= 30) {
     const completed = state.completedOrders;
-    advance(state, Math.min(remaining, 30));
+    advance(state, Math.min(remaining, 30), heldOrderId);
     const fresh = state.completedOrders - completed;
     if (fresh === 0) continue;
     orders += fresh;

@@ -79,3 +79,15 @@ export const drillSizes: Array<{ tool: ToolName; diameter: number }> = [
   { tool: 'drill-16', diameter: 16 },
   { tool: 'drill-24', diameter: 24 },
 ];
+
+/** What reaching a level puts within reach: shop upgrades and machines, by their titles. */
+export function unlockedAtLevel(level: number): string[] {
+  const names = upgrades.filter((upgrade) => upgrade.level === level).map((upgrade) => upgrade.title);
+  if (level === millLevel) names.unshift('Mill');
+  for (const machine of ['drill', 'mill'] as const) {
+    for (const tier of [2, 3] as const) {
+      if (tierPrices[machine][tier].level === level) names.push(`${machine === 'drill' ? 'Drill' : 'Mill'} ${tier === 2 ? 'Mk II' : 'Mk III'}`);
+    }
+  }
+  return names;
+}

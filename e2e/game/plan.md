@@ -41,7 +41,7 @@ The specs in this folder automate them.
 **Expected**
 
 - A line of credit names how many models Sculta built in the browser, for example
-  "23 models, 80 parts, 8,172 triangles: built by Sculta in your browser"
+  "30 models, 113 parts, 10,932 triangles: built by Sculta in your browser"
 
 ### 1.2 Coming back finds the shop as it was left
 
@@ -85,6 +85,25 @@ The specs in this folder automate them.
 
 - The dialog closes, "Cash" shows "$783", and the label over Line 1 says "Idle: pick an order"
 - No message about the payment drops in: the dialog has already said it
+
+### 1.4 If the factory cannot be built, Kerf says why and offers to reload
+
+- **Source:** KAI's decision, 20 Dec 2026: when Sculta or the 3D graphics failed to start, the
+  opening title stayed on "Sculta is building the factory" for ever
+- **Starting state:** a browser that cannot load Sculta (the spec blocks the engine's file)
+- **Writes data:** No
+- **Automated:** `opening.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Open Kerf.
+
+**Expected**
+
+- In place of the progress line: the heading "Kerf could not start", the text "Sculta, the
+  engine that cuts every part, did not load. Check the connection, then reload." and the
+  button "Reload"
 
 ## 2. The design bench
 
@@ -231,6 +250,26 @@ The specs in this folder automate them.
 **Expected**
 
 - "Weight" shows "69.9 g" and "Redo" is disabled: a new cut ends what could be redone
+
+### 2.8 An order open on the bench does not leave the board
+
+- **Source:** KAI's decision, 20 Dec 2026: an order whose time on the board ran out while it
+  was open on the bench was taken away with its cuts, and "Make" answered "Could not start:
+  missing". Now the board keeps it while the bench is open, and for one minute after
+- **Starting state:** a new shop, the Halden Aero order open on the bench with four holes
+  drilled (as in 2.1); the spec then sets that order to leave the board in two seconds
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Wait five seconds on the bench.
+2. Click "Make 8 on Line 1".
+
+**Expected**
+
+- The bench closes and the label over Line 1 shows "0/8": the order was still there to start
 
 ## 3. Production and payment
 
@@ -766,10 +805,15 @@ shop keeps them.
 
 **Steps**
 
-1. Click "Settings", then "Start a new shop", and accept the question "Start a new shop? This
-   shop and its cash are lost."
+1. Click "Settings", then "Start a new shop".
+   - Expected: a dialog asks "Start a new shop?" and says "This shop, its machines and its
+     cash are lost. Your sound choices are kept.", with the buttons "Keep this shop" (it has
+     the focus) and "Start a new shop"
+2. Click "Keep this shop".
+   - Expected: the dialog closes and "Cash" still shows "$150"
+3. Click "Start a new shop" in "Settings" again, then "Start a new shop" in the dialog.
    - Expected: "Cash" shows "$600" and the "Settings" panel closes
-2. Click "Settings".
+4. Click "Settings".
 
 **Expected**
 
@@ -838,8 +882,8 @@ shop keeps them.
 ### 7.1 Space pauses the shop and starts it again at the speed it had
 
 - **Source:** KAI's decision, 20 Dec 2026: Space pauses a video, and players reach for it.
-  On a button, a switch or the volume slider Space keeps its usual meaning; on the bench it
-  does nothing
+  On the speed buttons it pauses too; on any other button, a switch or the volume slider it
+  keeps its usual meaning; on the bench it does nothing
 - **Starting state:** a new shop with the tour skipped
 - **Writes data:** No
 - **Automated:** `keys.spec.ts`
@@ -847,13 +891,15 @@ shop keeps them.
 
 **Steps**
 
-1. Click "Four times speed", click an empty part of the floor, then press Space.
+1. Click "Four times speed", then press Space (the focus is still on that button).
    - Expected: "Pause" is the chosen speed
 2. Press Space again.
+   - Expected: "Four times speed" is the chosen speed again
+3. Click an empty part of the floor, then press Space twice.
 
 **Expected**
 
-- "Four times speed" is the chosen speed again
+- "Pause" is chosen after the first press and "Four times speed" after the second
 
 ### 7.2 "Reset view" appears once the camera is moved, and puts the shop back in view
 
@@ -877,3 +923,30 @@ shop keeps them.
 
 - The label over Line 1 glides back to where it was, and the button is gone
 
+
+## 8. Progress
+
+- **Related to:** Growing the shop
+
+### 8.1 The level opens what the next levels need and bring, and the last deliveries
+
+- **Source:** KAI's decision, 20 Dec 2026: the only word on how to level up was a line inside
+  the shop, and nothing listed what a level brings or what the shop had delivered
+- **Starting state:** a new shop with the tour skipped
+- **Writes data:** No
+- **Automated:** `progress.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click the level, top left ("Level 1" on a laptop, the star and "1" on a phone).
+   - Expected: a panel titled "Level 1" opens and says "Reputation 0 of 3 for level 2."
+   - Expected: under "Next levels", "Level 2" needs "3 reputation" and brings "Mill, Line 2,
+     Drill Mk II, orders for links"
+   - Expected: under "Last deliveries" it says "None yet. Open an order on the board to make
+     your first."
+2. Press Escape.
+
+**Expected**
+
+- The panel closes

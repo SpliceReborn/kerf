@@ -59,7 +59,9 @@ svg { flex: none; }
   font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--graphite-soft);
 }
 .cash-value { font-family: var(--mono); font-size: 24px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.level { flex-direction: row !important; align-items: center; gap: 8px; }
+.level { flex-direction: row !important; align-items: center; gap: 8px; border: 0; border-left: 1px solid var(--rule); background: none; border-radius: 0 var(--radius) var(--radius) 0; }
+.level:hover, .level[aria-expanded='true'] { background: var(--paper-sunk); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .level svg { width: 18px; height: 18px; color: var(--signal); }
 .level-text { font-weight: 600; font-size: 15px; white-space: nowrap; }
 .level-track { width: 72px; height: 4px; background: var(--paper-sunk); border-radius: 2px; overflow: hidden; }
@@ -253,15 +255,19 @@ svg { flex: none; }
 .toast.level { border-left-color: var(--signal); }
 .toast.leaving { opacity: 0; transform: translateY(-6px); transition: 0.4s ease; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
-/* ---------------------------------------------------------------- While you were away */
-.away {
+/* ---------------------------------------------------------------- Dialogs */
+.modal-card {
   width: min(360px, calc(100vw - 32px)); padding: 20px 22px 22px; border: 1px solid var(--rule); border-radius: var(--radius);
   background: var(--paper-raised); color: var(--graphite); box-shadow: var(--shadow);
 }
-.away[open] { display: flex; flex-direction: column; gap: 12px; animation: away-in 0.25s ease; }
-.away::backdrop { background: rgba(31, 33, 37, 0.35); }
-.away h2 { font-size: 22px; font-weight: 600; }
-.away-lead { font-size: 15px; line-height: 1.4; color: var(--graphite-soft); }
+.modal-card[open] { display: flex; flex-direction: column; gap: 12px; animation: modal-in 0.25s ease; }
+.modal-card::backdrop { background: rgba(31, 33, 37, 0.35); }
+.modal-card h2 { font-size: 22px; font-weight: 600; }
+.modal-lead { font-size: 15px; line-height: 1.4; color: var(--graphite-soft); }
+.modal-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.modal-buttons .quiet-button { padding: 12px; font-size: 16px; font-weight: 600; color: var(--graphite); }
+.primary.danger { background: var(--bad); }
+.primary.danger:hover:not(:disabled) { background: #b32f1d; }
 .away-rows { margin: 0; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
 .away-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 12px; }
 .away-row + .away-row { border-top: 1px solid var(--rule); }
@@ -269,7 +275,29 @@ svg { flex: none; }
 .away-row dd { margin: 0; font-family: var(--mono); font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .away-row dd.good { color: var(--good); }
 .away-row dd.bad { color: var(--bad); }
-@keyframes away-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------------------------------------------------------------- Progress */
+.progress {
+  position: absolute; top: 64px; left: 14px; width: min(340px, calc(100vw - 28px)); max-height: calc(100vh - 78px); overflow-y: auto;
+  padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; z-index: 4;
+  background: var(--paper-raised); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.progress[hidden] { display: none; }
+.progress header { display: flex; align-items: center; justify-content: space-between; }
+.progress h2 { font-size: 20px; font-weight: 600; letter-spacing: 0.02em; }
+.progress h3 { margin-top: 6px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--graphite-soft); }
+.progress-lead { font-size: 15px; font-weight: 600; }
+.progress ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.progress-level { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; border: 1px solid var(--rule); border-radius: 4px; padding: 7px 10px; background: var(--paper); }
+.progress-level b { font-size: 15px; }
+.progress-needs { font-family: var(--mono); font-size: 12.5px; color: var(--ink); align-self: center; }
+.progress-level small { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.35; color: var(--graphite-soft); }
+.progress-delivery { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; font-size: 14px; }
+.progress-client { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress-delivery small { font-size: 12px; color: var(--graphite-soft); }
+.progress-delivery small.bad { color: var(--bad); }
+.progress-delivery b { font-family: var(--mono); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .credit { position: absolute; left: 16px; top: 80px; font-family: var(--mono); font-size: 11px; color: var(--ink); max-width: 330px; line-height: 1.4; opacity: 0.8; }
 
@@ -292,6 +320,7 @@ svg { flex: none; }
 /* ---------------------------------------------------------------- Bench */
 .bench { position: fixed; inset: 0; z-index: 10; display: grid; grid-template-columns: 1fr minmax(340px, 400px); background: var(--paper); }
 .bench[hidden] { display: none; }
+.bench:focus { outline: none; }
 .bench-stage { position: relative; overflow: hidden; min-height: 0; }
 .bench-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .bench-tools {
@@ -411,6 +440,7 @@ svg { flex: none; }
   /* Only the bag on a phone, to make room for "Settings"; screen readers still hear "Shop". */
   .shop-word, .level-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .settings { top: 52px; right: 8px; }
+  .progress { top: 52px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 62px); }
   .board { left: 8px; right: 8px; bottom: 8px; max-width: none; padding: 8px; }
   /* Smaller labels: at this width three lines' labels would cover each other and the machines. */
   .line-label { font-size: 11px; padding: 3px 8px 3px 5px; gap: 5px; }
@@ -435,6 +465,13 @@ svg { flex: none; }
   .tool-name { font-size: 9.5px; }
   .bench-hint { top: 8px; font-size: 13px; }
   .sculta-time { top: 58px; bottom: auto; right: 8px; font-size: 10px; }
+  .sculta-wide { display: none; }
+  /* The order's figures take the full width under the client's name: "Aluminium" needs it. */
+  .bench-header > div { display: contents; }
+  .bench-header .title-client { align-self: center; margin: 0; }
+  .bench-header .title-block { grid-column: 1 / -1; grid-row: 2; }
+  .bench-header > .icon-button { grid-column: 3; grid-row: 1; }
+  .bench-header { align-items: center; row-gap: 10px; }
   .gauges { display: grid; grid-template-columns: 1fr 1fr; }
   .gauge { padding: 10px 12px; }
   .gauge:nth-child(odd) { border-right: 1px solid var(--rule); }

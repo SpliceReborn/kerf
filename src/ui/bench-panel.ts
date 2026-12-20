@@ -112,7 +112,7 @@ export class BenchPanel {
     this.store = store;
     this.hooks = hooks;
     const stageArea = element('div', { class: 'bench-stage' });
-    this.root = element('section', { class: 'bench', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bench-title', hidden: true });
+    this.root = element('section', { class: 'bench', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bench-title', tabindex: '-1', hidden: true });
     this.view = new BenchView(stageArea);
     this.buildInterface(stageArea);
     this.view.onFrame = () => this.placeWallLabel();
@@ -158,6 +158,11 @@ export class BenchPanel {
 
   isOpen(): boolean {
     return this.order !== null;
+  }
+
+  /** The order on the bench, which the board keeps meanwhile; null when the bench is closed. */
+  openOrderId(): string | null {
+    return this.order?.id ?? null;
   }
 
   // -------------------------------------------------------------------------------------------
@@ -306,6 +311,8 @@ export class BenchPanel {
     this.chosenLine = null;
     this.cuts = this.state.drafts[order.id] ?? order.repeatCuts ?? [];
     this.root.hidden = false;
+    // Focus moves into the dialog, so Tab goes to the tools and not to the floor behind.
+    this.root.focus({ preventScroll: true });
     this.hooks.play('bench-opens');
     document.body.classList.add('bench-open');
     const client = clients[order.clientIndex]!;
@@ -826,7 +833,14 @@ export class BenchPanel {
 
     // Hint and engine time
     ui.hint!.textContent = this.hintText(weight, over, thin, marked, pieces > 1);
-    ui.sculta!.textContent = measured ? `Cut and measured by Sculta in ${measured.milliseconds.toFixed(1)} ms` : 'Sculta is cutting…';
+    // On a phone only "Sculta 31.0 ms" shows: the full line would run under the editing tools.
+    const scultaLine = measured ? `Cut and measured by Sculta in ${measured.milliseconds.toFixed(1)} ms` : 'Sculta is cutting…';
+    if (ui.sculta!.dataset.line !== scultaLine) {
+      ui.sculta!.dataset.line = scultaLine;
+      const wide = (text: string) => element('span', { class: 'sculta-wide' }, text);
+      if (measured) ui.sculta!.replaceChildren(wide('Cut and measured by '), 'Sculta ', wide('in '), `${measured.milliseconds.toFixed(1)} ms`);
+      else ui.sculta!.replaceChildren(scultaLine);
+    }
   }
 
   private hintText(weight: number | null, over: boolean, thin: boolean, marked: boolean, split: boolean): string {

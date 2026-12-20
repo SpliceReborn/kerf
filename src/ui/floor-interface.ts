@@ -1,8 +1,8 @@
 // Everything drawn over the factory floor: cash and level, speed, the order board, the shop,
 // labels pinned to each line, and messages when money lands.
-import { clients, type Order } from '../game/orders.ts';
+import { clients, shapesNewAtLevel, type Order } from '../game/orders.ts';
 import { materials } from '../game/parts.ts';
-import { millLevel, nextTier, reputationForNextLevel, upgrades } from '../game/catalog.ts';
+import { levelThresholds, millLevel, nextTier, reputationForNextLevel, unlockedAtLevel, upgrades } from '../game/catalog.ts';
 import { buy, level, lineForRepeat, makeAgain, offerFor, stockCostFor, type AwayReport, type BuyResult, type GameState, type Purchase } from '../game/state.ts';
 import type { FactoryView } from '../render/factory-view.ts';
 import { element, svg } from './dom.ts';
@@ -35,6 +35,8 @@ const speedNote: Record<Speed, number> = { 0: 0.75, 1: 1, 2: 1.26, 4: 1.5 };
 
 const tierName = (tier: number) => ['', 'Mk I', 'Mk II', 'Mk III'][tier] ?? '';
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 export function monogramOf(name: string): string {
   return name
     .split(' ')
@@ -49,7 +51,12 @@ export class FloorInterface {
   private state: GameState;
   private factory: FactoryView;
   private hooks: FloorHooks;
-  private cash = element('output', { class: 'cash-value', 'aria-label': 'Cash' });
+  /** The exact figure, for screen readers and the specs; `cashShown` is the one that rolls. */
+  private cash = element('output', { class: 'visually-hidden', 'aria-label': 'Cash' });
+  private cashShown = element('span', { class: 'cash-value', 'aria-hidden': 'true' });
+  private levelButton = element('button', { type: 'button', class: 'level', 'aria-expanded': 'false', 'aria-controls': 'progress-panel' });
+  private progress = element('section', { class: 'progress', id: 'progress-panel', role: 'dialog', 'aria-labelledby': 'progress-title', hidden: true });
+  private progressKey = '';
   private levelNumber = element('span', {}, '1');
   /** "Level 3"; on a phone only the number shows, beside the star, to leave room for the controls. */
   private levelText = element('span', { class: 'level-text' }, element('span', { class: 'level-word' }, 'Level '), this.levelNumber);
@@ -80,7 +87,7 @@ export class FloorInterface {
   private offersSeen = new Set<string>();
   /** Jobs the foreman started that have already been announced, by order id. */
   private foremanJobsSeen = new Set<string>();
-  private awayDialog = element('dialog', { class: 'away', 'aria-labelledby': 'away-title' });
+  private awayDialog = element('dialog', { class: 'modal-card', 'aria-labelledby': 'away-title' });
   /** Parts of the floor the tour points at or sits beside. */
   readonly controls: HTMLElement;
   readonly speeds: HTMLElement;
@@ -101,15 +108,22 @@ export class FloorInterface {
     this.noteForemanJobs(false);
 
     const brand = element('div', { class: 'brand' }, element('span', { class: 'wordmark' }, 'KERF'), element('span', { class: 'tagline' }, 'machine shop'));
-    const cashBlock = element('div', { class: 'cash' }, element('span', { class: 'cash-label' }, 'Cash'), this.cash);
-    const levelBlock = element(
-      'div',
-      { class: 'level', role: 'group', 'aria-label': 'Reputation' },
-      svg(icons.star),
-      this.levelText,
-      element('span', { class: 'level-track', 'aria-hidden': 'true' }, this.levelBar),
-    );
-    const hud = element('header', { class: 'hud' }, brand, cashBlock, levelBlock);
+    const cashBlock = element('div', { class: 'cash' }, element('span', { class: 'cash-label' }, 'Cash'), this.cashShown, this.cash);
+    // The level is a button: it opens what the next level needs and brings.
+    this.levelButton.append(svg(icons.star), this.levelText, element('span', { class: 'level-track', 'aria-hidden': 'true' }, this.levelBar));
+    this.levelButton.addEventListener('click', () => this.toggleProgress());
+    const hud = element('header', { class: 'hud' }, brand, cashBlock, this.levelButton);
+    this.progress.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      this.toggleProgress(false);
+      this.levelButton.focus();
+    });
+    // A click anywhere else closes it, as menus do.
+    document.addEventListener('pointerdown', (event) => {
+      if (this.progress.hidden || !(event.target instanceof Node)) return;
+      if (!this.progress.contains(event.target) && !this.levelButton.contains(event.target)) this.toggleProgress(false);
+    });
 
     const speeds = element('div', { class: 'speeds', role: 'radiogroup', 'aria-label': 'Speed' });
     const speedChoices: Array<[Speed, string, string]> = [
@@ -127,7 +141,13 @@ export class FloorInterface {
     }
     this.shopButton.append(svg(icons.shop), element('span', { class: 'shop-word' }, 'Shop'));
     this.shopButton.addEventListener('click', () => this.toggleShop());
-    this.settings = new SettingsPanel({ ...hooks.settings, opened: () => this.toggleShop(false) });
+    this.settings = new SettingsPanel({
+      ...hooks.settings,
+      opened: () => {
+        this.toggleShop(false);
+        this.toggleProgress(false);
+      },
+    });
     this.speeds = speeds;
     this.controls = element('div', { class: 'controls' }, speeds, this.shopButton, this.settings.button);
 
@@ -145,7 +165,9 @@ export class FloorInterface {
       this.toggleShop(false);
       this.shopButton.focus();
     });
-    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.settings.root, this.toasts, this.credit, this.awayDialog);
+    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.settings.root, this.progress, this.toasts, this.credit);
+    // Outside the floor layer, which is switched off while the bench is open.
+    document.body.append(this.awayDialog);
   }
 
   setState(state: GameState): void {
@@ -191,6 +213,7 @@ export class FloorInterface {
     this.shopKey = '';
     if (!show) return;
     this.settings.toggle(false);
+    this.toggleProgress(false);
     this.hooks.shopOpened();
   }
 
@@ -206,7 +229,9 @@ export class FloorInterface {
     const next = reputationForNextLevel(state.reputation);
     this.levelNumber.textContent = String(currentLevel);
     this.levelBar.style.width = next ? `${((state.reputation - next.from) / (next.to - next.from)) * 100}%` : '100%';
-    this.levelText.parentElement!.title = next ? `Reputation ${state.reputation} of ${next.to} for level ${currentLevel + 1}` : `Reputation ${state.reputation}`;
+    this.levelButton.title = next ? `Reputation ${state.reputation} of ${next.to} for level ${currentLevel + 1}` : `Reputation ${state.reputation}`;
+    this.cash.textContent = money(state.cash);
+    if (!this.progress.hidden) this.refreshProgress();
     this.refreshBoard();
     if (!this.shop.hidden) this.refreshShop();
     this.refreshShopDot();
@@ -450,13 +475,14 @@ export class FloorInterface {
   /** Rolls the cash figure to its new value over about half a second. Call every frame. */
   private rollCash(): void {
     const target = this.state.cash;
+    if (reducedMotion.matches) this.shownCash = target;
     if (this.shownCash !== target) {
       const gap = target - this.shownCash;
       // A fifth of the way each frame, and the last dollar in one step.
       this.shownCash = Math.abs(gap) < 1 ? target : this.shownCash + gap * 0.2;
     }
     const text = money(this.shownCash);
-    if (this.cash.textContent !== text) this.cash.textContent = text;
+    if (this.cashShown.textContent !== text) this.cashShown.textContent = text;
   }
 
   /** Labels pinned to lines: what each line is making, or what it costs to build. */
@@ -538,6 +564,69 @@ export class FloorInterface {
     return button;
   }
 
+  toggleProgress(open = this.progress.hidden): void {
+    if (open === !this.progress.hidden) return;
+    this.progress.hidden = !open;
+    this.levelButton.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    this.toggleShop(false);
+    this.settings.toggle(false);
+    this.progressKey = '';
+    this.refreshProgress();
+    (this.progress.querySelector('button') as HTMLElement | null)?.focus();
+  }
+
+  /** What the next levels need and bring, and the last deliveries. Rebuilt only when they change. */
+  private refreshProgress(): void {
+    const state = this.state;
+    const key = JSON.stringify([state.reputation, state.completedOrders]);
+    if (key === this.progressKey) return;
+    this.progressKey = key;
+    const currentLevel = level(state);
+    const next = reputationForNextLevel(state.reputation);
+    const closeButton = element('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close the progress panel' });
+    closeButton.append(svg(icons.close));
+    closeButton.addEventListener('click', () => this.toggleProgress(false));
+    const levels = levelThresholds
+      .map((reputation, index) => ({ number: index + 1, reputation }))
+      .filter((entry) => entry.number > currentLevel)
+      .slice(0, 3)
+      .map((entry) => {
+        const parts = shapesNewAtLevel(entry.number).map((shape) => `${shape}s`);
+        const brings = [...unlockedAtLevel(entry.number), ...(parts.length ? [`orders for ${parts.join(' and ')}`] : [])];
+        return element(
+          'li',
+          { class: 'progress-level' },
+          element('b', {}, `Level ${entry.number}`),
+          element('span', { class: 'progress-needs' }, `${entry.reputation} reputation`),
+          element('small', {}, brings.length ? brings.join(', ') : 'Bigger orders that ask for more'),
+        );
+      });
+    const deliveries = state.deliveries
+      .slice(-5)
+      .reverse()
+      .map((delivery) => {
+        const client = clients[delivery.clientIndex]!;
+        return element(
+          'li',
+          { class: 'progress-delivery' },
+          element('span', { class: 'monogram small', style: `background:${client.colour}`, 'aria-hidden': 'true' }, monogramOf(client.name)),
+          element('span', { class: 'progress-client' }, client.name),
+          element('small', { class: delivery.late ? 'bad' : '' }, delivery.late ? 'late' : 'on time'),
+          element('b', {}, `+${money(delivery.amount)}`),
+        );
+      });
+    const children = [
+      element('header', {}, element('h2', { id: 'progress-title' }, `Level ${currentLevel}`), closeButton),
+      element('p', { class: 'progress-lead' }, next ? `Reputation ${state.reputation} of ${next.to} for level ${currentLevel + 1}.` : `Reputation ${state.reputation}. This is the top level.`),
+      element('p', { class: 'shop-note' }, 'An order delivered on time earns 1 reputation, or 2 when the part is at least 10% under its weight limit. A late order costs 1.'),
+      ...(levels.length ? [element('h3', {}, 'Next levels'), element('ul', { class: 'progress-levels' }, ...levels)] : []),
+      element('h3', {}, 'Last deliveries'),
+      deliveries.length ? element('ul', { class: 'progress-deliveries' }, ...deliveries) : element('p', { class: 'shop-note' }, 'None yet. Open an order on the board to make your first.'),
+    ];
+    this.progress.replaceChildren(...children);
+  }
+
   /** A line that starts by itself needs a word: the foreman says which order it took. */
   private noteForemanJobs(announce: boolean): void {
     const running = new Set<string>();
@@ -582,7 +671,7 @@ export class FloorInterface {
     const time = longDuration(report.seconds);
     this.awayDialog.replaceChildren(
       element('h2', { id: 'away-title' }, 'While you were away'),
-      element('p', { class: 'away-lead' }, report.capped ? `The shop kept working for ${time}, the longest it runs alone.` : `The shop kept working for ${time}.`),
+      element('p', { class: 'modal-lead' }, report.capped ? `The shop kept working for ${time}, the longest it runs alone.` : `The shop kept working for ${time}.`),
       element(
         'dl',
         { class: 'away-rows' },

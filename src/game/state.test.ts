@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, advanceWhileAway, buy, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, restoreGame, startJob, stockCostFor, type GameState } from './state.ts';
+import { advance, advanceWhileAway, buy, heldOrderSeconds, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, restoreGame, startJob, stockCostFor, type GameState } from './state.ts';
 import type { Cut } from './parts.ts';
 
 const fourHoles: Cut[] = [-17, 0, 17].map((x) => ({ kind: 'hole', x, y: 0, diameter: 10 }) as Cut);
@@ -181,4 +181,19 @@ test('a save that cannot be read, or from another version, gives a new shop', ()
   assert.equal(restoreGame(null).cash, 600);
   assert.equal(restoreGame('{not json').cash, 600);
   assert.equal(restoreGame(JSON.stringify({ ...newGame(), version: 0, cash: 99 })).cash, 600);
+});
+
+test('an order open on the bench stays on the board, with its draft, until the bench closes', () => {
+  const state = newGame();
+  advance(state, 60);
+  const order = state.board.find((o) => o.id !== 'order-first')!;
+  state.drafts[order.id] = fourHoles;
+  const left = order.expiresAt - state.time;
+  advance(state, left + 120, order.id);
+  assert.ok(state.board.includes(order), 'still on the board while held');
+  assert.deepEqual(state.drafts[order.id], fourHoles);
+  assert.ok(order.expiresAt - state.time >= heldOrderSeconds - 1e-6, 'a minute left when the bench closes');
+  advance(state, heldOrderSeconds + 1);
+  assert.ok(!state.board.includes(order), 'gone a minute after the bench closed');
+  assert.equal(state.drafts[order.id], undefined);
 });

@@ -8,17 +8,24 @@ test.beforeEach(async ({ page }) => {
 
 test('Space pauses the shop and starts it again at the speed it had', { tag: ['@plan-7.1'] }, async ({ page }) => {
   const size = page.viewportSize()!;
-  await test.step('Step 1: four times speed, then Space', async () => {
-    await page.getByRole('radio', { name: 'Four times speed' }).click();
-    // An empty part of the floor: Space on the speed button itself would press that button.
-    await page.mouse.click(size.width / 2, size.height * 0.45);
+  const paused = page.getByRole('radio', { name: 'Pause' });
+  const fourTimes = page.getByRole('radio', { name: 'Four times speed' });
+  await test.step('Step 1: four times speed, then Space with the focus still on the button', async () => {
+    await fourTimes.click();
     await page.keyboard.press('Space');
-    await expect(page.getByRole('radio', { name: 'Pause' })).toBeChecked();
+    await expect(paused).toBeChecked();
   });
   await test.step('Step 2: Space again', async () => {
     await page.keyboard.press('Space');
+    await expect(fourTimes).toBeChecked();
   });
-  await expect(page.getByRole('radio', { name: 'Four times speed' })).toBeChecked();
+  await test.step('Step 3: the same after a click on the floor', async () => {
+    await page.mouse.click(size.width / 2, size.height * 0.45);
+    await page.keyboard.press('Space');
+    await expect(paused).toBeChecked();
+    await page.keyboard.press('Space');
+  });
+  await expect(fourTimes).toBeChecked();
 });
 
 test('"Reset view" appears once the camera is moved, and puts the shop back in view', { tag: ['@plan-7.2'] }, async ({ page }) => {
