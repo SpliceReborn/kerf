@@ -76,8 +76,9 @@ expand/refine the game as you see fit. You own the codebase." The session went o
    git). `E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 E2E_LOOK_DIR=<folder> npx playwright
    test e2e/look/alternatives-capture.spec.ts` makes the pictures again. Whatever he keeps:
    record it in `.impeccable/config.json` so the checker stops raising it.
-2. Darren plays the new bench: `npm run dev`, http://localhost:4380/. A round part (flange)
-   comes from level 2; on any part, move the pointer near the line between two bolt holes.
+2. Darren plays the new bench: `npm run dev`, http://localhost:4380/. Round parts (flanges)
+   come from level 1, among the first orders after the Halden Aero plate; on any part, move
+   the pointer slowly across the line between two bolt holes and a green line shows.
 3. Darren decides on balance (above).
 4. Darren listens: http://localhost:4380/sounds.html, then five minutes of play.
 5. Review with Darren: the whole plan except 5.1 to 5.6 is `Reviewed: no`.
