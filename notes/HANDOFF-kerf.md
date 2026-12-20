@@ -2,11 +2,11 @@
 
 ## Start here
 
-**As of** 20 Dec 2026, about 11:15: written during a session Darren left running while he was
-out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, well
-ahead of origin, nothing pushed), 48 unit tests, 83 browser runs and one skipped (43 scenarios
-at laptop and phone sizes), 4 speed checks, the play-through bot at both sizes. The session
-may still be going: `git log` shows anything newer than this page.
+**As of** 20 Dec 2026, about 11:40: written during a session Darren left running while he was
+out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 19
+commits ahead of origin, nothing pushed), 54 unit tests, 93 browser runs and one skipped (48
+scenarios at laptop and phone sizes), 4 speed checks, the play-through bot at both sizes. The
+session may still be going: `git log` shows anything newer than this page.
 
 **State**
 - Branch `main`. Everything after `df8922f` is unpushed.
@@ -25,16 +25,24 @@ may still be going: `git log` shows anything newer than this page.
      expires under the player (`d0a51eb`).
   4. A play-through bot (`e2e/play`), which found two faults that are fixed (`5602e8d`).
   5. Two more parts (levers, tees); keys listed in "Settings"; "reduce motion" respected; a
-     pacing check; a tip for the mill tools (`024bba9` and the commit after it).
+     pacing check; a tip for the mill tools (`024bba9`, `86ef9d7`).
+  6. The message for a new level names everything it brings; one line when only the board
+     changed during time away (`561f8a6`, the commit after `8fa4a4d`).
+  7. "Make again" and the foreman avoid orders that would be late (`0f50328`).
 - **All four "ideas not started" of the last handoff are built.**
+- **Faults found and fixed on the way** (each has a test now): the wall figure (above); the
+  shop panel opening empty; the order proof's hole grid on half millimetres; an order
+  expiring while open on the bench; the page waiting for ever when Sculta did not load; the
+  whole shop washed out by haze on a phone with three lines; a slot mirrored onto itself
+  across the centre line; two older look runs (`growth-capture`) that had been failing.
 
 **Decided for you while you were out** (each can be undone by reverting its commit)
 - Wall figures on screen changed: the four holes of the first order show "4.0 mm" (was 5.0),
   two close holes show "2.0 mm" (was 2.2). Plan 2.1, 2.3, 5.8 changed to match. `41a8962`.
   `CLAUDE.md` still says "thinnest wall from its wall analysis": now incomplete, yours to edit.
 - Time away: 30 seconds at least, two hours at most, at normal speed, also for a hidden tab
-  (not while paused). When nothing was delivered there is no dialog, though the board has
-  turned over meanwhile. `191440a`.
+  (not while paused). When nothing was delivered there is no dialog, only one line that the
+  board has changed. `191440a`.
 - The "Repeat" word on a repeat order's card became a sign (two arrows), so the client's name
   fits; the order card's slot lifts on hover, not the card alone. `191440a`.
 - The level, top left, became a button (it opens the progress panel). `d0a51eb`.
@@ -43,8 +51,11 @@ may still be going: `git log` shows anything newer than this page.
   does. New orders ask for slightly less weight off than before. `5602e8d`.
 - Two new parts in the orders, levers (level 4) and tees (level 5): this changes which
   orders come up from level 4 on. `024bba9`.
-- New plan scenarios, all `Reviewed: no`: 1.3, 1.4, 2.7, 2.8, 2.9, 3.2, 3.3, 4.3, 4.4, 5.9,
-  6.11, 7.1, 7.2, 7.3, 8.1. Changed: 2.1, 2.3, 5.8 (wall figures), 6.7.
+- A repeat order now gets time in proportion to its four extra parts (it kept the first
+  order's time). The foreman never starts an order that would be late. `0f50328`.
+- New plan scenarios, all `Reviewed: no`: 1.3, 1.4, 1.5, 1.6, 2.7, 2.8, 2.9, 3.2, 3.3, 3.4,
+  4.3, 4.4, 5.9, 6.11, 7.1, 7.2, 7.3, 8.1, 8.2. Changed: 2.1, 2.3, 5.8 (wall figures), 6.7.
+  That is 19 new scenarios for you to read: the review in step 3 below has grown.
 
 **Not deployed**
 - Everything. Waiting on Darren's go-ahead and the licence question below.
@@ -53,7 +64,9 @@ may still be going: `git log` shows anything newer than this page.
 1. Darren plays it: `npm run dev`, http://localhost:4380/. Things to try: drill two holes
    close together (the wall figure), a repeat order's "Make again", close the tab for a
    minute with a line running, buy a Mk II drill, move the camera and "Reset view", click
-   the level, open "Keys" in "Settings".
+   the level, open "Keys" in "Settings". Screenshots of every new screen, from the last look
+   run of this session: `E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 E2E_LOOK_DIR=<folder>
+   npx playwright test e2e/look` makes them again (22 runs, under two minutes).
 2. Darren listens: http://localhost:4380/sounds.html plays each sound alone; then five
    minutes of play. Adjust levels from what he says (how: kerf-notes, "Sound").
 3. Review with Darren: the whole plan except section 5 scenarios 5.1 to 5.6 is `Reviewed: no`.

@@ -355,15 +355,16 @@ svg { flex: none; }
 .wall-label[hidden] { display: none; }
 .wall-label.bad { background: var(--bad); }
 .bench.refused .bench-hint { animation: refused 0.35s ease; background: var(--bad); }
-/* Beside the tools, level with "Pocket". */
+/* In the stage's top left corner, above the tools and clear of the part: over the part it
+   would take the clicks meant for cutting. The ring on "Pocket" shows what it is about. */
 .mill-tip {
-  position: absolute; left: 92px; top: 50%; transform: translateY(-50%); width: 270px; padding: 12px 14px;
+  position: absolute; left: 14px; top: 14px; width: 270px; padding: 12px 14px;
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   background: var(--paper-raised); border: 1px solid var(--signal); border-radius: var(--radius); box-shadow: var(--shadow);
   animation: tour-in 0.25s ease;
 }
 .mill-tip[hidden] { display: none; }
-.mill-tip::before { content: ''; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; background: inherit; border-left: 1px solid var(--signal); border-bottom: 1px solid var(--signal); transform: rotate(45deg); }
+[data-tip-ring] { outline: 2px solid var(--signal); outline-offset: 2px; animation: tour-ring 1.6s ease-in-out infinite; }
 .mill-tip b { font-size: 15px; }
 .mill-tip p { font-size: 13.5px; line-height: 1.4; }
 
@@ -492,8 +493,8 @@ svg { flex: none; }
   .sculta-time { top: 58px; bottom: auto; right: 8px; font-size: 10px; }
   .sculta-wide { display: none; }
   /* Above the tool row, which runs along the bottom on a phone. */
-  .mill-tip { left: 6px; right: 6px; top: auto; bottom: 78px; transform: none; width: auto; padding: 9px 12px; gap: 6px; }
-  .mill-tip::before { left: 204px; top: auto; bottom: -6px; margin: 0; border: 0; border-right: 1px solid var(--signal); border-bottom: 1px solid var(--signal); }
+  /* In the side panel, in the flow, as the tour card is on a phone. */
+  .mill-tip { position: static; width: auto; margin: 10px 12px; padding: 9px 12px; gap: 6px; scroll-margin-top: 10px; }
   /* The order's figures take the full width under the client's name: "Aluminium" needs it. */
   .bench-header > div { display: contents; }
   .bench-header .title-client { align-self: center; margin: 0; }

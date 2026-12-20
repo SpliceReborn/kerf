@@ -48,6 +48,7 @@ const toolButtons: ToolButton[] = [
 
 /** In `state.coached` once the tip about the mill tools has been read or acted on. */
 const millTipSeen = 'tip-mill';
+const phoneLayout = window.matchMedia('(max-width: 760px)');
 
 /** The stations in the time chart, in line order. */
 const stationLabels = ['Saw', 'Drill', 'Mill', 'Check', 'Pack'];
@@ -382,7 +383,23 @@ export class BenchPanel {
 
   private finishMillTip(): void {
     if (!this.state.coached.includes(millTipSeen)) this.state.coached.push(millTipSeen);
-    this.elements.millTip!.hidden = true;
+    this.showMillTip(false);
+  }
+
+  /**
+   * The tip never lies over the part, where it would take the clicks meant for cutting: it
+   * sits in the stage's top left corner, or in the side panel on a phone, and "Pocket" is ringed.
+   */
+  private showMillTip(show: boolean): void {
+    const tip = this.elements.millTip!;
+    const home = phoneLayout.matches ? this.elements.tourSlot! : this.elements.stageArea!;
+    if (show && tip.parentElement !== home) home.append(tip);
+    const appears = show && tip.hidden;
+    tip.hidden = !show;
+    // On a phone the side panel scrolls under the Make button: bring the whole tip into view.
+    if (appears && phoneLayout.matches) requestAnimationFrame(() => tip.scrollIntoView({ block: 'start' }));
+    const pocket = [...this.toolElements].find(([button]) => button.tool.kind === 'pocket')?.[1];
+    pocket?.toggleAttribute('data-tip-ring', show);
   }
 
   private toggleMirror(axis: 'x' | 'y'): void {
@@ -402,7 +419,7 @@ export class BenchPanel {
     }
     this.elements.mirrorX!.setAttribute('aria-pressed', String(this.mirrorX));
     this.elements.mirrorY!.setAttribute('aria-pressed', String(this.mirrorY));
-    this.elements.millTip!.hidden = !(anyMill(this.state) && !this.state.coached.includes(millTipSeen) && !tourIsRunning(this.state));
+    this.showMillTip(anyMill(this.state) && !this.state.coached.includes(millTipSeen) && !tourIsRunning(this.state));
     (this.elements.undo as HTMLButtonElement).disabled = this.history.length === 0;
     (this.elements.redo as HTMLButtonElement).disabled = this.undone.length === 0;
     (this.elements.clear as HTMLButtonElement).disabled = this.cuts.length === 0;

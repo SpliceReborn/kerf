@@ -342,11 +342,14 @@ The specs in this folder automate them.
 **Steps**
 
 1. Click the Halden Aero order.
-   - Expected: beside the tools a note titled "New tool: Pocket" says "Your line has a mill.
-     Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and
-     takes the mill longer.", with the button "Got it"
+   - Expected: a note titled "New tool: Pocket" says "Your line has a mill. Choose “Pocket”
+     and drag across the part: a pocket takes off far more than a hole, and takes the mill
+     longer.", with the button "Got it". It sits clear of the part (top left on a laptop, in
+     the side panel on a phone), and the "Pocket" tool is ringed
+   - Expected: the part can be drilled anywhere while the note shows: click its centre and
+     "Weight" shows "69.9 g"
 2. Click "Got it".
-   - Expected: the note is gone
+   - Expected: the note and the ring are gone
 3. Close the bench and open the order again.
 
 **Expected**

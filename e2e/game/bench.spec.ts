@@ -153,15 +153,22 @@ test('The first time a line has a mill, the bench points at "Pocket"', { tag: ['
     await openFirstOrder(page);
     await expect(tip.getByText('New tool: Pocket')).toBeVisible();
     await expect(tip.getByText('Your line has a mill. Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and takes the mill longer.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pocket' })).toHaveAttribute('data-tip-ring', '');
+    // The note is clear of the part: a hole can be drilled while it shows.
+    await clickPart(page, 0, 0);
+    await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
+    await expect(tip).toBeVisible();
   });
   await test.step('Step 2: Got it', async () => {
     await tip.getByRole('button', { name: 'Got it' }).click();
     await expect(tip).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Pocket' })).not.toHaveAttribute('data-tip-ring');
   });
   await test.step('Step 3: close the bench and open the order again', async () => {
     await page.getByRole('button', { name: 'Close the bench' }).click();
-    await openFirstOrder(page);
+    await page.getByRole('button', { name: /^Order from Halden Aero/ }).click();
   });
-  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('71.1 g');
+  // The hole drilled in step 1 was kept as a draft.
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
   await expect(tip).toBeHidden();
 });
