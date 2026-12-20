@@ -192,31 +192,69 @@ function guideFor(track: Track, blank: Blank): Guide {
   return { kind: 'line', from: { x: box.minX - overhang, y: track.start.y }, to: { x: box.maxX + overhang, y: track.start.y } };
 }
 
+/** How much nearer a guide's point counts than it is, when that point lies on whole millimetres. */
+const pullOfWholeMillimetreGuides = 0.3;
+
 /**
- * Where a cut lands for a pointer at `pointer`:
- * 1. where two guides cross, when both pass nearer than `reach` millimetres;
- * 2. else on the nearest guide within reach;
- * 3. else on the nearest whole millimetre.
+ * Where a cut lands for a pointer at `pointer`. Guides within `reach` millimetres are
+ * candidates: where two cross, and the nearest point of each.
+ *
+ * Under a mouse or a finger (`keepWholeMillimetres`), a guide never takes a whole-millimetre
+ * spot away: it wins only when the pointer is nearer to its point than to the whole
+ * millimetre, so a click exactly on a whole millimetre always lands there. The proof that
+ * every order can be met (`orders.test.ts`) is made of such clicks. A guide's point that is
+ * itself on whole millimetres gets a small pull, since it cannot move such a click.
+ *
+ * The arrow keys step whole millimetres and have no other way onto a guide, so for them
+ * (`keepWholeMillimetres` false) the nearest guide within reach always wins.
  */
-export function aimWithGuides(blank: Blank, cuts: Cut[], pointer: Point, reach: number): Aim {
-  const near = tracksFor(blank, cuts, pointer)
+export function aimWithGuides(blank: Blank, cuts: Cut[], pointer: Point, reach: number, keepWholeMillimetres = false): Aim {
+  const tracks = tracksFor(blank, cuts, pointer);
+  const near = tracks
     .map((track) => ({ track, away: distanceToTrack(track, pointer) }))
     // Strictly nearer: a guide exactly half a millimetre away does not catch an arrow-key step from both sides.
     .filter((entry) => entry.away < reach)
     .sort((a, b) => a.away - b.away)
     .slice(0, 6);
-  let best: { point: Point; away: number; tracks: Track[] } | null = null;
+  const whole = { x: Math.round(pointer.x) + 0, y: Math.round(pointer.y) + 0 };
+  const crossed: Array<{ point: Point; away: number; tracks: Track[] }> = [];
   for (let i = 0; i < near.length; i++) {
     for (let j = i + 1; j < near.length; j++) {
       for (const point of crossings(near[i]!.track, near[j]!.track)) {
         const away = distance(point, pointer);
-        if (away < reach * 1.6 && distanceToTrack(near[i]!.track, point) < 0.001 && distanceToTrack(near[j]!.track, point) < 0.001 && (!best || away < best.away)) best = { point, away, tracks: [near[i]!.track, near[j]!.track] };
+        if (away < reach * 1.6 && distanceToTrack(near[i]!.track, point) < 0.001 && distanceToTrack(near[j]!.track, point) < 0.001) crossed.push({ point, away, tracks: [near[i]!.track, near[j]!.track] });
       }
     }
   }
-  if (!best && near.length > 0) best = { point: heldTo(near[0]!.track, pointer), away: near[0]!.away, tracks: [near[0]!.track] };
-  if (!best) return { point: { x: Math.round(pointer.x) + 0, y: Math.round(pointer.y) + 0 }, guides: [] };
-  return { point: { x: tidy(best.point.x), y: tidy(best.point.y) }, guides: best.tracks.map((track) => guideFor(track, blank)) };
+  crossed.sort((a, b) => a.away - b.away);
+  if (!keepWholeMillimetres) {
+    const best = crossed[0] ?? (near.length > 0 ? { point: heldTo(near[0]!.track, pointer), tracks: [near[0]!.track] } : null);
+    if (!best) return { point: whole, guides: [] };
+    return { point: { x: tidy(best.point.x), y: tidy(best.point.y) }, guides: best.tracks.map((track) => guideFor(track, blank)) };
+  }
+  let landing = whole;
+  let nearest = distance(pointer, whole);
+  let held: Track | null = null;
+  for (const { track } of near) {
+    const onTrack = heldTo(track, pointer);
+    const point = { x: tidy(onTrack.x), y: tidy(onTrack.y) };
+    const onWholeMillimetres = Number.isInteger(point.x) && Number.isInteger(point.y);
+    const away = distance(pointer, point) - (onWholeMillimetres ? pullOfWholeMillimetreGuides : 0);
+    if (away < nearest) {
+      landing = point;
+      nearest = away;
+      held = track;
+    }
+  }
+  // Once a guide holds the aim, a crossing on that guide takes it: sliding along the bolt
+  // circle, the aim clicks into the spot between two bolts. Not from twice as far as the whole
+  // millimetre, so a click exactly on a whole millimetre stays there.
+  const toWhole = distance(pointer, whole);
+  const crossing = held && crossed.find((candidate) => candidate.tracks.includes(held!) && candidate.away < reach && candidate.away < 2 * toWhole);
+  if (crossing) landing = { x: tidy(crossing.point.x), y: tidy(crossing.point.y) };
+  // Every guide through the landing point shows, also when whole millimetres alone put the aim on it.
+  const through = tracks.filter((track) => distanceToTrack(track, landing) < 0.001).slice(0, 2);
+  return { point: landing, guides: through.map((track) => guideFor(track, blank)) };
 }
 
 export interface CopySettings {

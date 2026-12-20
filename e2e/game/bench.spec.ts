@@ -218,11 +218,11 @@ test('A hole is caught by the line through the client’s bolt holes, and a guid
   await openFirstOrder(page);
   const weight = page.getByLabel('Weight', { exact: true });
   await test.step('Step 1: aim near the line of the upper bolt holes', async () => {
-    await aimAtPart(page, -17.4, 18.3);
+    await aimAtPart(page, -17.4, 18.4);
     await expect.poll(() => guidesShown(page)).toBe(1);
   });
   await test.step('Step 2: click', async () => {
-    await clickPart(page, -17.4, 18.3);
+    await clickPart(page, -17.4, 18.4);
     await expect(weight).toHaveText('69.9 g');
     expect(await cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 19, diameter: 10 }]);
   });
@@ -240,6 +240,11 @@ test('A hole is caught by the line through the client’s bolt holes, and a guid
   await clickPart(page, 5.3, 7.4);
   await expect(weight).toHaveText('67.3 g');
   expect((await cutsOf(page, 'order-first'))[2]).toEqual({ kind: 'hole', x: 5, y: 7, diameter: 10 });
+  // The click put the keyboard's focus on the part: that alone draws no outline at the centre.
+  expect(await guidesShown(page)).toBe(0);
+  // Nearer to the whole millimetre than to the guide, the whole millimetre has it.
+  await clickPart(page, -5.4, 18.3);
+  await expect.poll(async () => (await cutsOf(page, 'order-first'))[3]).toEqual({ kind: 'hole', x: -5, y: 18, diameter: 10 });
 });
 
 test('On a round part the guides find the spot halfway between two bolts', { tag: ['@plan-2.13'] }, async ({ page }) => {
@@ -423,7 +428,8 @@ test('The first round part points at "Repeat"', { tag: ['@plan-2.17'] }, async (
   await expect(repeat).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('Guide lines can be switched off, and Alt aims without them', { tag: ['@plan-2.18'] }, async ({ page }) => {
+test('Guide lines can be switched off, and Alt aims without them', { tag: ['@plan-2.18'] }, async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the switch and Alt are for a mouse and a keyboard');
   await openFirstOrder(page);
   const guides = page.getByRole('button', { name: 'Guide lines' });
   await test.step('Step 1: on at first', async () => {
@@ -529,6 +535,18 @@ test('A finger shows where the cut will land before it cuts', { tag: ['@plan-2.1
   await finger('touchEnd');
   await expect(page.locator('.bench-hint')).not.toHaveText('That misses the part');
   expect(await cutsOf(page, 'order-first')).toHaveLength(1);
+
+  // Erasing wants a tap: a finger that slides across a hole leaves it.
+  await page.getByRole('button', { name: 'Erase' }).click();
+  await finger('touchStart', -17, 19);
+  await finger('touchMove', -12, 17);
+  await finger('touchEnd');
+  expect(await cutsOf(page, 'order-first')).toHaveLength(1);
+  await finger('touchStart', -17, 19);
+  await finger('touchEnd');
+  await expect.poll(async () => (await cutsOf(page, 'order-first')).length).toBe(0);
+  // The editing tools hold no "Guides" switch on a phone.
+  await expect(page.getByRole('button', { name: 'Guide lines' })).toBeHidden();
 });
 
 test('"Move" picks a cut up and puts it down somewhere else', { tag: ['@plan-2.20'] }, async ({ page }) => {

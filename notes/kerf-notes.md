@@ -109,29 +109,43 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 His three points: he could not tell what the holes are for, whether they may go anywhere, and
 he wanted help lining holes up with the client's bolt holes.
 
-- **Guide lines** (`src/game/alignment.ts`, plan 2.12, 2.13, 2.18). The aim is caught within
-  0.8 mm of a guide (under 0.5 mm for the arrow keys, so a step is never swallowed; 7 pixels
-  under a finger, between 0.8 and 1.6 mm); away from every guide it lands on whole millimetres
-  as before. Where two guides cross near the pointer, the aim takes the crossing. Drawn as
-  unbroken green lines with a small cross at the aim (`BenchView.showAlignment`): the first
-  version was dashed ink, which read as one more dashed keep-out ring.
-- **What gives a guide**, and why not more. Always the centre lines. On a part whose bolts sit
-  evenly on one circle (flanges): the bolt circle, a line from the centre through each bolt
-  and one halfway between neighbours, starting 8 mm out. On other parts: the lines across and
-  up through each bolt hole and halfway between neighbours. And the three cuts nearest the
-  pointer, in the same way. The first version let every cut and every bolt give all of these:
-  on Darren's kind of flange with a dozen holes, 73% of pointer positions were caught (54% on
-  a plate), so nothing could be placed freely. Now 32% and 37%, 18% and 15% with no cuts
-  (`alignment.test.ts` keeps them there).
-- **Guides can be switched off** ("Guides", key G; Alt held aims without them; plan 2.18). A
-  guide pulls a cut up to 0.8 mm. Measured on 20 Dec 2026: the hole grid that proves an order
-  can be met (`orders.test.ts`), clicked through the guides, left a wall too thin on 10 of 84
-  orders, nearly all flanges. So the proof stands for whole millimetres, which is what the
-  bench gives with the guides off. The play-through bot and the look runs that click that
-  grid switch them off (`switchGuidesOff` in `e2e/game/kerf.ts`).
+- **Guide lines** (`src/game/alignment.ts`, plan 2.12, 2.13, 2.18). Drawn as unbroken green
+  lines with a small cross at the aim (`BenchView.showAlignment`): the first version was
+  dashed ink, which read as one more dashed keep-out ring.
+- **The rule of the aim, and the two rules it replaced.** Under a mouse or a finger a guide
+  never takes a whole-millimetre spot away: the aim goes to a guide only when the pointer is
+  nearer to it than to the whole millimetre (a guide's point that is itself on whole
+  millimetres counts 0.3 mm nearer, since it cannot move such a click). Once a guide holds the
+  aim, a crossing on it within reach (0.8 mm; 7 pixels under a finger, up to 1.6 mm) takes it,
+  unless it is twice as far as the whole millimetre. So a click exactly on a whole millimetre
+  always lands there. The arrow keys step whole millimetres and have no other way onto a
+  guide: for them the nearest guide nearer than 0.5 mm always wins.
+  - First rule (commit `fc9d669`): every guide within 0.8 mm won. With every cut a guide, 73%
+    of a flange with a dozen holes caught the aim.
+  - Second rule (`1fe25b7`): fewer guides, same pull. Measured on 20 Dec 2026 with a careful
+    player (each point of the proof grid aimed through the guides, a hole that leaves a thin
+    wall not drilled): 17 of 140 orders could not be met, two of them at level 1. The weight
+    limits sit so close to what the grid removes that any pull costs holes; even a pull of
+    0.2 mm left 6 orders unmet.
+  - Now: `alignment.test.ts` checks on every blank shape that a pointer on a whole
+    millimetre lands on it. The bot and the look runs play with the guides on.
+- **What gives a guide.** Always the centre lines. On a part whose bolts sit evenly on one
+  circle (flanges): the bolt circle, a line from the centre through each bolt and one halfway
+  between neighbours, starting 8 mm out. On other parts: the lines across and up through each
+  bolt hole and halfway between neighbours. And the three cuts nearest the pointer, in the
+  same way.
+- **"Guides" (key G) and Alt** switch the guides off: for the keyboard, to get the spot beside
+  a guide, and for anyone to hide the lines. The switch is not shown on a phone.
 - **A finger** (plan 2.19) shows the outline and the guides while it is down, can slide, and
   cuts where it lifts. Before, a tap cut at once and a slide of 3 mm cancelled it. Lifting
-  off the part cancels without a refusal. The spec sends real touch events.
+  off the part cancels without a refusal. Erasing still wants a tap: a slide of 3 mm erases
+  nothing. The spec sends real touch events.
+- **The tool bars on a phone** are wider than the screen and scroll sideways. Their far edge
+  fades while there is more (`markScroll`), and the mill tools come last, so "Move" and
+  "Erase" are in view at 360 px from the first order on.
+- **A click no longer draws an outline at the centre.** A click or tap puts the keyboard's
+  focus on the part, and the focus handler drew the keyboard's aim there (at the centre, with
+  two guides since this session). It now does so only for `:focus-visible`.
 - **Cuts are no longer always on whole millimetres.** Guide positions are kept to 0.001 mm.
   Two cuts nearer than 0.05 mm count as the same cut (`sameCut`); `cutKey` is only used by tests now.
   `alignment.test.ts` cuts 210 guided, mirrored and repeated designs with the real engine in

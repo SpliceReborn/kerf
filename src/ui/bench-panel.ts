@@ -84,6 +84,14 @@ const touchReachPixels = 7;
 const widestTouchReach = 1.6;
 /** The arrow keys step whole millimetres: only a guide closer than the next step catches them. */
 const keyboardReach = 0.5;
+/** How an aim was made: how far a guide reaches, whether guides are left out (Alt held), and whether the arrow keys made it. */
+interface AimSetting {
+  reach: number;
+  withoutGuides: boolean;
+  byKeys: boolean;
+}
+const keysAim: AimSetting = { reach: keyboardReach, withoutGuides: false, byKeys: true };
+
 /** A plus sign for a gain; losses already carry their minus. */
 const signed = (figure: string) => (/^[−-]/.test(figure) ? figure.replace(/^-/, '−') : `+${figure}`);
 const fewestCopies = 2;
@@ -148,7 +156,7 @@ export class BenchPanel {
    * Where the pointer or the arrow keys last aimed, before any guide: the outline is drawn
    * again from it when a tool, a mirror, "Repeat", "Guides" or the Alt key changes.
    */
-  private lastAim: { raw: Point; reach: number; withoutGuides: boolean; byKeys: boolean } | null = null;
+  private lastAim: (AimSetting & { raw: Point }) | null = null;
   /** What the outline last drawn was drawn for: the same again is not drawn twice. */
   private ghostDrawn = '';
   /** Goes up with every change of the cuts, so an outline drawn before it is known to be old. */
@@ -242,7 +250,7 @@ export class BenchPanel {
     ui.tip = element('aside', { class: 'bench-tip', hidden: true }, ui.tipTitle, ui.tipText, gotIt);
     const tools = element('div', { class: 'bench-tools', role: 'toolbar', 'aria-label': 'Tools' });
     for (const button of toolButtons) {
-      const node = element('button', { type: 'button', class: 'tool', 'aria-label': button.label, 'aria-pressed': 'false', title: `${button.label} (${button.key.toUpperCase()})` });
+      const node = element('button', { type: 'button', class: 'tool', 'data-kind': button.tool.kind, 'aria-label': button.label, 'aria-pressed': 'false', title: `${button.label} (${button.key.toUpperCase()})` });
       node.append(svg(button.icon), element('span', { class: 'tool-name' }, button.label.replace('Drill ', '').replace('Hole saw ', '').replace('Isogrid ', '')));
       node.addEventListener('click', () => this.chooseTool(button));
       this.toolElements.set(button, node);
@@ -258,7 +266,7 @@ export class BenchPanel {
     ui.more = element('button', { type: 'button', class: 'copies-step', 'aria-label': 'More copies' }, '+');
     ui.copies = element('output', { class: 'copies-count', 'aria-label': 'Copies around the centre' });
     ui.copiesGroup = element('div', { class: 'copies', role: 'group', 'aria-label': 'Copies around the centre', hidden: true }, ui.fewer, ui.copies, ui.more);
-    ui.guidesSwitch = element('button', { type: 'button', class: 'tool', 'aria-label': 'Guide lines', 'aria-pressed': 'true', title: 'Guide lines (G). Hold Alt to aim without them' });
+    ui.guidesSwitch = element('button', { type: 'button', class: 'tool guides-switch', 'aria-label': 'Guide lines', 'aria-pressed': 'true', title: 'Guide lines (G). Hold Alt to aim without them' });
     ui.guidesSwitch.append(svg(icons.guides), element('span', { class: 'tool-name' }, 'Guides'));
     ui.undo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)' });
     ui.undo.append(svg(icons.undo), element('span', { class: 'tool-name' }, 'Undo'));
@@ -267,6 +275,10 @@ export class BenchPanel {
     ui.clear = element('button', { type: 'button', class: 'tool', 'aria-label': 'Clear all cuts', title: 'Clear all cuts' });
     ui.clear.append(svg(icons.clear), element('span', { class: 'tool-name' }, 'Clear'));
     const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.repeat, ui.copiesGroup, ui.guidesSwitch, ui.undo, ui.redo, ui.clear);
+    // A bar wider than a phone's screen scrolls sideways: its far edge fades while there is more.
+    for (const bar of [tools, editing]) bar.addEventListener('scroll', () => this.markScroll(bar), { passive: true });
+    ui.tools = tools;
+    ui.editing = editing;
     stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta, ui.tip);
 
     ui.title = element('h2', { id: 'bench-title', class: 'title-client' });
@@ -343,7 +355,8 @@ export class BenchPanel {
     });
     canvas.addEventListener('focus', () => {
       this.keyboardPoint ??= this.order ? this.blankCentre() : null;
-      if (this.keyboardPoint) this.aimWithKeysAt(this.keyboardPoint);
+      // A click or a tap also puts the focus here: only the keyboard's own arrival shows its aim.
+      if (this.keyboardPoint && canvas.matches(':focus-visible')) this.aimWithKeysAt(this.keyboardPoint);
     });
     canvas.addEventListener('keydown', (event) => this.aimWithKeys(event));
     ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
@@ -413,6 +426,10 @@ export class BenchPanel {
     this.redrawGhost();
   }
 
+  private markScroll(bar: HTMLElement): void {
+    bar.classList.toggle('more-to-scroll', bar.scrollWidth - bar.clientWidth - bar.scrollLeft > 4);
+  }
+
   private clearGhost(): void {
     this.ghostDrawn = '';
     this.view.clearGhost();
@@ -422,12 +439,12 @@ export class BenchPanel {
   private redrawGhost(): void {
     const last = this.lastAim;
     if (!last || !this.order) return;
-    this.showGhostAt(this.moving ? this.aimWhileMoving(last.raw, last.reach, last.withoutGuides) : this.aim(last.raw, last.reach, last.withoutGuides));
+    this.showGhostAt(this.moving ? this.aimWhileMoving(last.raw, last) : this.aim(last.raw, last));
   }
 
   /** Aims with the arrow keys' point and shows the outline there. */
   private aimWithKeysAt(point: Point): void {
-    this.lastAim = { raw: point, reach: keyboardReach, withoutGuides: false, byKeys: true };
+    this.lastAim = { raw: point, ...keysAim };
     this.redrawGhost();
   }
 
@@ -607,6 +624,8 @@ export class BenchPanel {
     (this.elements.fewer as HTMLButtonElement).disabled = this.copies <= fewestCopies;
     (this.elements.more as HTMLButtonElement).disabled = this.copies >= mostCopies;
     this.showTip(this.tipDue());
+    this.markScroll(this.elements.tools!);
+    this.markScroll(this.elements.editing!);
     (this.elements.undo as HTMLButtonElement).disabled = this.history.length === 0;
     (this.elements.redo as HTMLButtonElement).disabled = this.undone.length === 0;
     (this.elements.clear as HTMLButtonElement).disabled = this.cuts.length === 0;
@@ -619,16 +638,17 @@ export class BenchPanel {
    * Where a cut lands for a pointer at `point`: on a guide when one is near, else on whole
    * millimetres. Erasing and the far corner of a dragged pocket have nothing to line up.
    */
-  private aim(point: Point, reach = pointerReach, withoutGuides = false): Point {
+  private aim(point: Point, how: AimSetting): Point {
     // "Move" lines nothing up until a cut is picked up.
     const idle = this.tool.kind === 'erase' || (this.tool.kind === 'move' && !this.moving) || (this.tool.kind === 'pocket' && this.dragStart !== null);
-    if (!this.order || idle || withoutGuides || !this.guidesOn) {
+    if (!this.order || idle || how.withoutGuides || !this.guidesOn) {
       this.guides = [];
       return { x: snap(point.x), y: snap(point.y) };
     }
     // A cut being moved gives no guides: it would only be caught by where it was.
     const cuts = this.moving ? this.cuts.filter((_, index) => !this.moving!.lifted.has(index)) : this.cuts;
-    const aim = aimWithGuides(this.order.blank, cuts, point, reach);
+    // Under a pointer a guide never takes a whole-millimetre spot away; the arrow keys have no other way onto a guide.
+    const aim = aimWithGuides(this.order.blank, cuts, point, how.reach, !how.byKeys);
     this.guides = aim.guides;
     return aim.point;
   }
@@ -640,7 +660,7 @@ export class BenchPanel {
   /** The aim for a mouse, pen or finger: a finger gets a wider catch, and Alt held aims without guides. */
   private aimOf(event: PointerEvent): Point {
     this.lastAim = { raw: this.view.pointerAt(event).point, reach: event.pointerType === 'touch' ? this.touchReach() : pointerReach, withoutGuides: event.altKey, byKeys: false };
-    return this.moving ? this.aimWhileMoving(this.lastAim.raw, this.lastAim.reach, this.lastAim.withoutGuides) : this.aim(this.lastAim.raw, this.lastAim.reach, this.lastAim.withoutGuides);
+    return this.moving ? this.aimWhileMoving(this.lastAim.raw, this.lastAim) : this.aim(this.lastAim.raw, this.lastAim);
   }
 
   /** How many guides show, for the specs. */
@@ -737,9 +757,9 @@ export class BenchPanel {
   }
 
   /** Where the centre of the cut being moved lands for a pointer at `point`. */
-  private aimWhileMoving(point: Point, reach: number, withoutGuides = false): Point {
+  private aimWhileMoving(point: Point, how: AimSetting): Point {
     const offset = this.moving!.offset;
-    return this.aim({ x: point.x + offset.x, y: point.y + offset.y }, reach, withoutGuides);
+    return this.aim({ x: point.x + offset.x, y: point.y + offset.y }, how);
   }
 
   /** Puts the cut being moved down at `centre`: one step for "Undo", refused like any cut that does not fit. */
@@ -760,6 +780,7 @@ export class BenchPanel {
     const fresh = copies.filter((copy, index) => allowed[index] && !rest.some((made) => sameCut(made, copy)));
     this.hooks.play('undo');
     this.setCuts([...rest, ...fresh]);
+    this.noteRefusedCopies(copies.length, allowed.filter((fits) => !fits).length);
   }
 
   private pointerMove(event: PointerEvent): void {
@@ -828,11 +849,15 @@ export class BenchPanel {
     }
     const point = this.aimOf(event);
     if (this.pendingTap) {
+      const pressedAt = this.pendingTap;
       this.pendingTap = null;
       // Sliding off the part and lifting there is how a finger changes its mind: no cut, no refusal.
       const cut = this.cutFor(point, null);
       const offThePart = cut !== null && problemsWith(this.order.blank, [cut], this.order.minimumWall)[0]?.reason === 'outside';
-      if (!offThePart) this.tapAt(point);
+      // Erasing wants a tap: a finger that slid across the part would take a cut it never chose,
+      // and with "Repeat" on a whole ring.
+      const slidWhileErasing = this.tool.kind === 'erase' && Math.hypot(point.x - pressedAt.x, point.y - pressedAt.y) >= 3;
+      if (!offThePart && !slidWhileErasing) this.tapAt(point);
       this.clearGhost();
       return;
     }
@@ -866,13 +891,13 @@ export class BenchPanel {
     } else if ((event.key === 'Enter' || event.key === ' ') && this.tool.kind === 'move') {
       // Enter picks the cut under the aim up; the arrow keys move it; Enter puts it down.
       event.preventDefault();
-      if (this.moving) this.putDown(this.aimWhileMoving(point, keyboardReach));
+      if (this.moving) this.putDown(this.aimWhileMoving(point, keysAim));
       else this.pickUp(point, true);
       this.aimWithKeysAt(point);
       this.elements.hint!.textContent = this.moving ? 'Arrow keys move it, Enter puts it down' : 'Drag a cut to move it';
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      this.tapAt(this.aim(point, keyboardReach));
+      this.tapAt(this.aim(point, keysAim));
       // Aimed again: the cut just made is itself something to line up with.
       this.aimWithKeysAt(point);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -931,10 +956,14 @@ export class BenchPanel {
       this.finishTip('mill');
     }
     this.setCuts([...this.cuts, ...fresh]);
-    if (refused > 0) {
-      this.note = `${copies.length - refused} of ${copies.length} copies cut: the others would touch a dashed ring or miss the part`;
-      this.elements.hint!.textContent = this.note;
-    }
+    this.noteRefusedCopies(copies.length, refused);
+  }
+
+  /** Says in the hint line that some copies of a ring were left out, until the next change. */
+  private noteRefusedCopies(copies: number, refused: number): void {
+    if (refused === 0) return;
+    this.note = `${copies - refused} of ${copies} copies cut: the others would touch a dashed ring or miss the part`;
+    this.elements.hint!.textContent = this.note;
   }
 
   /** Says why a cut cannot go where it was aimed, with the shake and the sound of a refusal. */

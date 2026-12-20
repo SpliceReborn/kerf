@@ -42,13 +42,16 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   alternatives. They are made; the choice is still his (next steps, 1).
 
 **Decided for you while you were out the second time** (each can be undone by reverting)
-- Guide lines catch within 0.8 mm (arrow keys: under 0.5 mm; a finger: 7 pixels). Cuts can
-  now sit off whole millimetres, to 0.001 mm. Only the centre, the bolt holes and the three
-  cuts nearest the pointer give guides: with every cut a guide, a part full of holes caught
-  the aim nearly everywhere (73% of a flange with a dozen holes; now 32%).
-- Guides are on at first and can be switched off. With them on, holes packed as closely as
-  the walls allow can be pulled 0.8 mm out of place: the proof that every order can be met is
-  for whole millimetres (guides off). `kerf-notes` has the measurement.
+- A guide never takes a whole-millimetre spot away: under a mouse or a finger the aim goes
+  to a guide only when the pointer is nearer to it than to the whole millimetre. Two stronger
+  pulls were built and dropped the same day: with a pull of 0.8 mm, 17 of 140 orders could not
+  be met by a careful player (`kerf-notes` has the measurements). The price: a guide that is
+  not on whole millimetres (most guides of a round part) is a band half a millimetre wide,
+  about 4 pixels on a laptop. Cuts can now sit off whole millimetres, to 0.001 mm.
+- Only the centre, the bolt holes and the three cuts nearest the pointer give guides.
+- "Guides" (key G) and Alt switch the guides off; the switch is not shown on a phone.
+- On a phone the mill tools come after "Move" and "Erase" in the cutting tools, and a bar
+  that scrolls fades at its far edge.
 - A finger now cuts where it lifts, not where it first touched, and a slide no longer cancels
   the cut (lifting off the part does).
 - Guides are green and unbroken, so they are not taken for the dashed rings.
@@ -91,8 +94,10 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   call, with qualified advice.
 
 **Known limits**
-- With "Repeat" on at a phone 360 px wide, the editing tools are wider than the screen and
-  scroll sideways ("Clear" is off screen until scrolled).
+- On a phone the cutting tools (ten of them) are always wider than the screen, and with
+  "Repeat" on at 360 px so are the editing tools: both scroll sideways, with a fade at the
+  far edge.
+- Not checked on Windows or Linux: that holding Alt no longer opens the browser's menu.
 
 **Pacing, measured in the morning**
 - `src/game/pacing.test.ts`: level 2 at 5 game minutes, Line 2 at 16, level 5 at 43, level 7

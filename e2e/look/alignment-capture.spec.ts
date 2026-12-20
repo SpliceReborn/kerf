@@ -9,7 +9,7 @@ test('captures the guides and an even ring of holes', async ({ page }, testInfo)
   const weight = page.getByLabel('Weight', { exact: true });
   await openShopWithoutTour(page);
   await openFirstOrder(page);
-  await aimAtPart(page, -17.4, 18.3);
+  await aimAtPart(page, -17.4, 18.4);
   await expect.poll(() => guidesShown(page)).toBe(1);
   await shot('alignment-plate-guide');
   await page.getByRole('button', { name: 'Close the bench' }).click();

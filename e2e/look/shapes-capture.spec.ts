@@ -1,7 +1,7 @@
 // Look run: the two part shapes added on 20 Dec 2026 (lever and tee), on the board and on the
 // bench with a hole grid drilled.
 import { test, expect } from '@playwright/test';
-import { clickPart, openShopWithoutTour, switchGuidesOff } from '../game/kerf.ts';
+import { clickPart, openShopWithoutTour } from '../game/kerf.ts';
 import { gridOfHoles } from '../../src/game/auto-program.ts';
 import { generateOrder, type Order, type ShapeName } from '../../src/game/orders.ts';
 
@@ -31,7 +31,6 @@ test('captures a lever and a tee on the board and the bench', async ({ page }, t
   for (const order of orders) {
     await page.getByRole('button', { name: new RegExp(`${order.shape}s$`) }).click();
     await expect(page.getByLabel('Weight', { exact: true })).not.toHaveText('…');
-    await switchGuidesOff(page);
     const tens = gridOfHoles(order.blank, order.minimumWall, 10);
     const sixes = gridOfHoles(order.blank, order.minimumWall, 6);
     const useTens = tens.length * 100 >= sixes.length * 36;

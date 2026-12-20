@@ -503,6 +503,11 @@ svg { flex: none; }
   /* Above the tools, bottom right: beside the editing tools it would lie under "Repeat". */
   .sculta-time { top: auto; bottom: 70px; right: 8px; font-size: 10px; }
   .copies-step { width: 36px; height: 36px; }
+  /* The mill tools come last on a phone: "Move" and "Erase" are wanted from the first order on, and must not start off screen. */
+  .bench-tools .tool[data-kind='pocket'], .bench-tools .tool[data-kind='slot'], .bench-tools .tool[data-kind='triangle'] { order: 1; }
+  .bench-tools.more-to-scroll { mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); }
+  /* Under a finger a guide never takes a spot away, and there is no key to press: the switch has no use here. */
+  .guides-switch { display: none; }
   .sculta-wide { display: none; }
   /* Above the tool row, which runs along the bottom on a phone. */
   /* In the side panel, in the flow, as the tour card is on a phone. */
