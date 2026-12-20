@@ -214,6 +214,8 @@ export class FloorInterface {
     if (!show) return;
     // Drawn now, not at the next refresh: the panel never opens empty or with old prices.
     this.refreshShop();
+    // Opening the shop is seeing its offers: the dot clears now, also for a quick open and close.
+    this.refreshShopDot();
     this.settings.toggle(false);
     this.toggleProgress(false);
     this.hooks.shopOpened();
