@@ -136,6 +136,28 @@ The specs in this folder automate them.
 
 - "Cash" shows "$783" and the label over Line 1 says "Idle: pick an order"
 
+### 1.7 With the bench open, Escape closes the "While you were away" dialog and not the bench
+
+- **Source:** KAI's decision, 20 Dec 2026, after a second read of the code: the bench's keys
+  still worked behind the dialog, so one press of Escape closed both and the tool keys changed
+  the design unseen
+- **Starting state:** a new shop, Line 1 making the Halden Aero order (as in 3.1, steps 1-3),
+  and a repeat order from Halden Aero (as in 3.2) open on the bench
+- **Writes data:** No
+- **Automated:** `opening.spec.ts` (hidden and shown again as in 1.6)
+- **Reviewed:** no
+
+**Steps**
+
+1. Switch to another tab, and come back ten minutes later.
+   - Expected: the dialog "While you were away" shows over the bench
+2. Press Escape.
+
+**Expected**
+
+- The dialog closes and the bench is still open on the repeat order, its four holes in place
+  ("Weight" shows "66.1 g")
+
 ### 1.4 If the factory cannot be built, Kerf says why and offers to reload
 
 - **Source:** KAI's decision, 20 Dec 2026: when Sculta or the 3D graphics failed to start, the
@@ -1017,7 +1039,8 @@ shop keeps them.
 
 1. Click "Settings".
    - Expected: "Keys" shows as a closed heading
-2. Click "Keys".
+2. Move to "Keys" with the Tab key and press Space (or click it).
+   - Expected: the shop is not paused: Space opens the list here
 
 **Expected**
 

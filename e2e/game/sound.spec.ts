@@ -308,7 +308,10 @@ test('"Settings" lists the keys', { tag: ['@plan-6.11'] }, async ({ page }, test
     await expect(keys.getByText('Pause, and start again')).toBeHidden();
   });
   await test.step('Step 2: open Keys', async () => {
-    await keys.getByText('Keys', { exact: true }).click();
+    // With the keyboard: Space on the heading opens the list, and does not pause the shop.
+    await keys.getByText('Keys', { exact: true }).focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('radio', { name: 'Normal speed' })).toBeChecked();
   });
   for (const [key, does] of [['Space', 'Pause, and start again'], ['M', 'All sound off, and on'], ['Esc', 'Close the bench, the shop or a panel']] as const) {
     await expect(keys.locator('.key-row', { hasText: does }).locator('dt')).toHaveText(key);

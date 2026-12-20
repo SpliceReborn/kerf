@@ -2,9 +2,9 @@
 
 ## Start here
 
-**As of** 20 Dec 2026, about 11:50: written during a session Darren left running while he was
-out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 21
-commits ahead of origin, nothing pushed), 54 unit tests, 93 browser runs and one skipped (48
+**As of** 20 Dec 2026, about 12:20: written during a session Darren left running while he was
+out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 26
+commits ahead of origin, nothing pushed), 56 unit tests, 95 browser runs and one skipped (49
 scenarios at laptop and phone sizes), 4 speed checks, the play-through bot at both sizes. The
 session may still be going: `git log` shows anything newer than this page.
 
@@ -65,9 +65,9 @@ session may still be going: `git log` shows anything newer than this page.
   order's time). The foreman never starts an order that would be late. `0f50328`.
 - The bench's "All 8 ready in ..." and "a minute" figures are a little lower than before:
   the time behind them is now the line's real time (last code commit).
-- New plan scenarios, all `Reviewed: no`: 1.3, 1.4, 1.5, 1.6, 2.7, 2.8, 2.9, 3.2, 3.3, 3.4,
-  4.3, 4.4, 5.9, 6.11, 7.1, 7.2, 7.3, 8.1, 8.2. Changed: 2.1, 2.3, 5.8 (wall figures), 6.7.
-  That is 19 new scenarios for you to read: the review in step 3 below has grown.
+- New plan scenarios, all `Reviewed: no`: 1.3, 1.4, 1.5, 1.6, 1.7, 2.7, 2.8, 2.9, 3.2, 3.3,
+  3.4, 4.3, 4.4, 5.9, 6.11, 7.1, 7.2, 7.3, 8.1, 8.2. Changed: 2.1, 2.3, 5.8 (wall figures),
+  6.7. That is 20 new scenarios for you to read: the review in step 3 below has grown.
 
 **Not deployed**
 - Everything. Waiting on Darren's go-ahead and the licence question below.

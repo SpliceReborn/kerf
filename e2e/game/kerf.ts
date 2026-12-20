@@ -67,9 +67,11 @@ export async function addRepeatOrders(page: Page, count: number): Promise<void> 
     interface Shop {
       time: number;
       board: Array<Record<string, unknown>>;
+      lines: Array<{ job: { order: Record<string, unknown> } | null }>;
     }
     const shop = (window as unknown as { kerf: { state(): Shop } }).kerf.state();
-    const first = shop.board.find((order) => order.id === 'order-first')!;
+    // The first order is on the board, or already on Line 1.
+    const first = shop.board.find((order) => order.id === 'order-first') ?? shop.lines[0]!.job!.order;
     const holes = [[-17, 0], [0, 0], [17, 0], [0, 14]].map(([x, y]) => ({ kind: 'hole', x, y, diameter: 10 }));
     for (let index = 0; index < orders; index++) {
       shop.board.push({ ...first, id: `repeat-spec-${index}`, quantity: 12, repeatCuts: holes, repeatWeight: 66.08, expiresAt: shop.time + 420 });
