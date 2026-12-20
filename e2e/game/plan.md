@@ -474,6 +474,8 @@ The specs in this folder automate them.
 - A repeat order that no idle line can finish before it is due: the foreman never starts an
   order that would be late. It stays on the board for the player, whose button says "Late on
   Line 1: paid 60%"
+- The order that is open on the bench: the player is changing its cuts, and would find it
+  gone. The foreman may start it once the bench is closed
 
 ## 4. The shop
 

@@ -291,7 +291,9 @@ export class BenchPanel {
 
   private keyDown(event: KeyboardEvent): void {
     if (!this.isOpen()) return;
-    if ((this.elements.drawingDialog as HTMLDialogElement).open) return;
+    // A dialog on top (the client drawing, "While you were away") has the keys: Escape closes
+    // it alone, and no tool key changes the design behind it.
+    if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
       this.close();
       return;

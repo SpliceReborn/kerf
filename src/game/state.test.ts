@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advance, advanceWhileAway, buy, heldOrderSeconds, lineForRepeat, secondsToMake, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, restoreGame, startJob, stockCostFor, type GameState } from './state.ts';
 import type { Cut } from './parts.ts';
+import { generateOrder } from './orders.ts';
+import { gridOfHoles } from './auto-program.ts';
 
 const fourHoles: Cut[] = [-17, 0, 17].map((x) => ({ kind: 'hole', x, y: 0, diameter: 10 }) as Cut);
 fourHoles.push({ kind: 'hole', x: 0, y: 14, diameter: 10 });
@@ -241,6 +243,43 @@ test('the foreman starts a repeat order in time, and leaves one that would be la
   advance(late, 5);
   assert.ok(late.board.some((o) => o.id === 'repeat-test'), 'still on the board');
   assert.ok(late.lines.every((line) => !line.job));
+});
+
+// The promise behind "in time": the reckoning is never shorter than what the line really takes.
+test('the time reckoned for an order is never under the line’s real time, and at most six seconds over', () => {
+  let checked = 0;
+  for (let orderLevel = 1; orderLevel <= 7; orderLevel++) {
+    for (let seed = 1; seed <= 6; seed++) {
+      for (const drillTier of [1, 3] as const) {
+        const order = generateOrder(seed * 7919 + orderLevel * 104729, { level: orderLevel, materials: ['aluminium', 'steel', 'brass', 'titanium'], now: 0, payBonus: 0 });
+        const cuts = gridOfHoles(order.blank, order.minimumWall, seed % 2 ? 10 : 6).slice(0, 1 + ((seed * 3) % 20));
+        const state = newGame();
+        if (seed % 3 === 0) state.owned.push('fast-belts');
+        state.cash = 1e6;
+        state.board = [order];
+        state.lines[0]!.drillTier = drillTier;
+        const reckoned = secondsToMake(state, state.lines[0]!, order, cuts);
+        assert.deepEqual(startJob(state, order.id, 0, cuts, order.weightLimit), { ok: true });
+        const job = state.lines[0]!.job!;
+        while (job.finishedAt === undefined && state.time < 5000) advance(state, 0.5);
+        const real = job.finishedAt! - job.startedAt;
+        assert.ok(reckoned >= real && reckoned - real < 6, `${order.quantity} ${order.shape}s: reckoned ${reckoned.toFixed(1)} s, real ${real.toFixed(1)} s`);
+        checked += 1;
+      }
+    }
+  }
+  assert.equal(checked, 84);
+});
+
+test('the foreman leaves the order that is open on the bench', () => {
+  const state = shopWithRepeatOrder();
+  state.owned.push('foreman');
+  advance(state, 5, 'repeat-test');
+  const jobOnLineOne = () => state.lines[0]!.job;
+  assert.ok(state.board.some((o) => o.id === 'repeat-test'), 'still on the board while the bench has it');
+  assert.equal(jobOnLineOne(), null);
+  advance(state, 0.1);
+  assert.equal(jobOnLineOne()?.order.id, 'repeat-test', 'started once the bench is closed');
 });
 
 test('a repeat order is given time in proportion to its extra parts', () => {

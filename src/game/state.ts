@@ -340,7 +340,15 @@ export function secondsPerPart(times: StationTimes, speed: number): number {
  */
 export function secondsToMake(state: GameState, line: Line, order: Order, cuts: Cut[]): number {
   const times = tieredTimes(line, stationTimes(order.blank, cuts));
-  return secondsPerPart(times, currentBeltSpeed(state)) * order.quantity + 12;
+  const speed = currentBeltSpeed(state);
+  const stations = [times.feeder, times.drill, times.mill, times.inspection, times.packer];
+  // The first part visits every station and rides the whole belt. Each part after it leaves
+  // one turn of the slowest station later, plus the time the next part takes to move up.
+  const firstPart = stations.reduce((total, seconds) => total + seconds, 0) + ((stationOrder.length - 1) * stationSpacing) / speed;
+  const eachNext = Math.max(...stations) + partSpacing / speed + 0.1;
+  // Half a second over, never under: a line said to be in time must be (a test compares this
+  // with the line simulation; it used to come out 5 to 45 seconds short).
+  return firstPart + (order.quantity - 1) * eachNext + 0.5;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -493,10 +501,13 @@ function refillBoard(state: GameState, heldOrderId: string | null): void {
   }
 }
 
-/** The foreman starts waiting repeat orders on idle lines that can run them. */
-function foremanStartsRepeats(state: GameState): void {
+/**
+ * The foreman starts waiting repeat orders on idle lines that can run them. Not the order open
+ * on the bench: the player is changing its cuts, and would find it gone.
+ */
+function foremanStartsRepeats(state: GameState, heldOrderId: string | null): void {
   if (!owns(state, 'foreman') || !state.board.some((order) => order.repeatCuts)) return;
-  for (const order of state.board.filter((o) => o.repeatCuts)) {
+  for (const order of state.board.filter((o) => o.repeatCuts && o.id !== heldOrderId)) {
     // Never an order that would be late: that costs reputation, and the foreman works unseen.
     const check = lineForRepeat(state, order);
     if (!check.ok || check.late) continue;
@@ -517,7 +528,7 @@ export function advance(state: GameState, seconds: number, heldOrderId: string |
     state.time += step;
     for (const line of state.lines) stepLine(state, line, step);
     refillBoard(state, heldOrderId);
-    foremanStartsRepeats(state);
+    foremanStartsRepeats(state, heldOrderId);
   }
 }
 

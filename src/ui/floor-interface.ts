@@ -645,7 +645,11 @@ export class FloorInterface {
       element('h3', {}, 'Last deliveries'),
       deliveries.length ? element('ul', { class: 'progress-deliveries' }, ...deliveries) : element('p', { class: 'shop-note' }, 'None yet. Open an order on the board to make your first.'),
     ];
+    // A delivery rebuilds the panel while it is open: the focus stays inside it, or Escape
+    // (heard on the panel) would stop closing it.
+    const hadFocus = this.progress.contains(document.activeElement);
     this.progress.replaceChildren(...children);
+    if (hadFocus) closeButton.focus();
   }
 
   /** A line that starts by itself needs a word: the foreman says which order it took. */

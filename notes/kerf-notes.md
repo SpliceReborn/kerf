@@ -76,6 +76,15 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   and still works; the foreman leaves such an order on the board. A repeat order gets time in
   proportion to its four extra parts (it used to keep the first order's time, so a chain of
   repeats ended up late, each costing a point of reputation).
+- **The time reckoned for an order is true now.** `secondsToMake` (the bench's "All 8 ready
+  in ...", and what decides "late") came out 5 to 45 seconds short: it counted 0.4 s between
+  parts where the line needs 1.1 s for the next part to move up. It is now the first part's
+  whole trip plus one turn of the slowest station for each part after it, and a test holds it
+  between the line's real time and six seconds over. The bench's figures for "ready in" and
+  "a minute" are a little less rosy than before.
+- **The foreman leaves the order on the bench alone**, as the board does (`heldOrderId`).
+- **A tab closed while hidden** keeps the time since it was hidden: the save made on closing
+  carries the time of hiding, not of closing.
 - **Two more parts.** Levers (a large end with a bore, a small end with a pin hole) from
   level 4, tees from level 5 (`lever`, `tee` in `src/game/orders.ts`). The 140-order proof and
   the random-design test cover them.

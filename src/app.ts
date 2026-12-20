@@ -24,9 +24,14 @@ function loadGame(): GameState {
   }
 }
 
-function saveGame(state: GameState): void {
+/**
+ * `leftAt` is when the shop last moved, in clock milliseconds: now, unless the tab is hidden.
+ * A hidden tab stands still, so a save made while hidden (the window closed from another tab)
+ * must carry the time of hiding, or that time would never be worked through.
+ */
+function saveGame(state: GameState, leftAt = Date.now()): void {
   try {
-    state.savedAt = Date.now();
+    state.savedAt = leftAt;
     localStorage.setItem(saveKey, JSON.stringify(state));
   } catch {
     // Private browsing or a full disk: the game keeps running, it just will not resume.
@@ -175,7 +180,7 @@ export async function startApp(): Promise<void> {
     if (event.key !== ' ' || !(event.target instanceof Element)) return;
     // On a button, a switch or the volume slider, Space keeps its usual meaning. The speed
     // buttons are the exception: after clicking one, Space is still expected to pause.
-    if (event.target.closest('button, input, select, textarea, a') && !floor.speeds.contains(event.target)) return;
+    if (event.target.closest('button, input, select, textarea, a, summary') && !floor.speeds.contains(event.target)) return;
     event.preventDefault();
     floor.togglePause();
   });
@@ -254,11 +259,11 @@ export async function startApp(): Promise<void> {
       saveGame(state);
     }
   });
-  const saveNow = () => saveGame(state);
-  window.addEventListener('pagehide', saveNow);
   // A hidden tab draws no frames, so the game stands still: on coming back, the shop works
   // through the time it was hidden, as it does after the page was closed. Not while paused.
   let hiddenAt: number | undefined;
+  const saveNow = () => saveGame(state, hiddenAt);
+  window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       saveNow();
