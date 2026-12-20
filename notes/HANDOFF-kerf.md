@@ -10,7 +10,7 @@ expand/refine the game as you see fit. You own the codebase." The session went o
 **State**
 - Branch `main`. Pushed up to `49a006e` (Darren said yes on 20 Dec 2026). Everything after it
   is unpushed: ask again before pushing.
-- **Built after Darren played** (plan 2.12 to 2.19, detail in `notes/kerf-notes.md`, "Added on
+- **Built after Darren played** (plan 2.12 to 2.20, detail in `notes/kerf-notes.md`, "Added on
   20 Dec 2026, after Darren played it"):
   1. Guide lines on the bench: a cut is caught when it lines up with a bolt hole, the centre
      or another cut; on round parts also the bolt circle and halfway between two bolts.
@@ -23,6 +23,7 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   5. A one-time note on the first round part points at "Repeat".
   6. "Guides" switches the guide lines off and on (key G; Alt held aims without them).
   7. On a touch screen a finger shows where the cut will land, can slide, and cuts on lifting.
+  8. "Move" (key D) picks a cut up and puts it down elsewhere, with the guides at work.
 - **Checks on this state:** named in the message of the newest commit.
 
 **What Darren decided on 20 Dec 2026** (asked one by one)
@@ -56,7 +57,8 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   yours to reword.
 - The words of the hint line were on screen without being in the plan; they are listed now
   (2.16), unchanged except the new "Last cut" line.
-- New plan scenarios, all `Reviewed: no`: 2.12 to 2.19. With the 22 of the morning that is 30
+- The two "Mirror" buttons read "Mirror ↔" and "Mirror ↕" (both read "Mirror").
+- New plan scenarios, all `Reviewed: no`: 2.12 to 2.20. With the 22 of the morning that is 31
   for you to read.
 
 **Not deployed**
@@ -85,9 +87,7 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   under the same licence. Also whether Lyria's terms allow its music in a public game. His
   call, with qualified advice.
 
-**Ideas not built**
-- A tool to move a cut that is already made (today: erase and cut again).
-- Both "Mirror" buttons carry the same word; only the sign differs.
+**Known limits**
 - With "Repeat" on at a phone 360 px wide, the editing tools are wider than the screen and
   scroll sideways ("Clear" is off screen until scrolled).
 

@@ -38,6 +38,15 @@ export function cutCentre(cut: Cut): Point {
   return { x: cut.x, y: cut.y };
 }
 
+/** The same cut with its centre at `centre`. */
+export function cutMovedTo(cut: Cut, centre: Point): Cut {
+  if (cut.kind !== 'slot') return { ...cut, x: centre.x, y: centre.y };
+  const from = cutCentre(cut);
+  const dx = centre.x - from.x;
+  const dy = centre.y - from.y;
+  return { ...cut, x1: tidy(cut.x1 + dx), y1: tidy(cut.y1 + dy), x2: tidy(cut.x2 + dx), y2: tidy(cut.y2 + dy) };
+}
+
 export function boltCircleOf(blank: Blank): BoltCircle | null {
   const centre = centreOf(blank);
   const byRadius = new Map<number, Point[]>();

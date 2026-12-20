@@ -148,6 +148,11 @@ he wanted help lining holes up with the client's bolt holes.
   where cuts may go.
   On a phone the brief shows until the first cut and not during the tour: with it the
   weight gauge's note fell below the fold.
+- **"Move"** (plan 2.20, key D): press on a cut, drag, let go; with the keyboard Enter picks
+  the cut under the aim up, the arrow keys move it, Enter puts it down, Escape puts it back.
+  The guides work while it moves (the cut itself and its copies give none). A move is one
+  step for "Undo". While a mirror or "Repeat" is on, the copies move too. The two "Mirror"
+  buttons now read "Mirror ↔" and "Mirror ↕".
 - **Erasing takes copies along** while a mirror or "Repeat" is on: the cuts erased are those
   the cut under the pointer would have been made with under the current settings.
 - **The hint line says what the last cut did** (plan 2.16): "Last cut: +$1.15 and +0.6 s a
@@ -236,8 +241,8 @@ he wanted help lining holes up with the client's bolt holes.
   and keyboard), the copies "Repeat" makes, and 210 guided, mirrored and repeated designs on
   every blank shape cut by the real engine in strict mode; and how much of a part's face the
   guides catch.
-- `e2e/game/plan.md`: 59 scenarios after the session of 20 Dec 2026 that followed Darren's
-  play (2.12 to 2.19 added).
+- `e2e/game/plan.md`: 60 scenarios after the session of 20 Dec 2026 that followed Darren's
+  play (2.12 to 2.20 added).
 - `e2e/performance/plan.md`: four speed checks, opt-in; they fail on the code before 20 Dec 2026
   (frames of 50 to 117 ms) and pass now.
 

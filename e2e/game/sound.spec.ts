@@ -316,5 +316,5 @@ test('"Settings" lists the keys', { tag: ['@plan-6.11'] }, async ({ page }, test
   for (const [key, does] of [['Space', 'Pause, and start again'], ['M', 'All sound off, and on'], ['Esc', 'Close the bench, the shop or a panel']] as const) {
     await expect(keys.locator('.key-row', { hasText: does }).locator('dt')).toHaveText(key);
   }
-  for (const key of ['1 2 3 4', 'P S T Y', 'E', 'X V', 'R', 'G', 'Ctrl+Z', 'Arrows']) await expect(keys.getByText(key, { exact: true })).toBeVisible();
+  for (const key of ['1 2 3 4', 'P S T Y', 'E', 'D', 'X V', 'R', 'G', 'Ctrl+Z', 'Arrows']) await expect(keys.getByText(key, { exact: true })).toBeVisible();
 });

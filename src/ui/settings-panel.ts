@@ -79,6 +79,7 @@ export class SettingsPanel {
         key('1 2 3 4', 'On the bench: the drills'),
         key('P S T Y', 'Pocket, slot, isogrid up and down'),
         key('E', 'Erase'),
+        key('D', 'Move a cut'),
         key('X V', 'Mirror left to right, top to bottom'),
         key('R', 'Repeat around the centre'),
         key('G', 'Guide lines on and off (hold Alt to aim without them)'),

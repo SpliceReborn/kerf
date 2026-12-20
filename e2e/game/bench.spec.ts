@@ -88,6 +88,9 @@ test('Opening the bench starts with the 10 mm drill and mirroring off', { tag: [
   await pressed('Drill 10 mm').toHaveAttribute('aria-pressed', 'true');
   await pressed('Mirror left to right').toHaveAttribute('aria-pressed', 'false');
   await pressed('Mirror top to bottom').toHaveAttribute('aria-pressed', 'false');
+  // The two buttons are told apart by their words too.
+  await pressed('Mirror left to right').toHaveText('Mirror ↔');
+  await pressed('Mirror top to bottom').toHaveText('Mirror ↕');
 });
 
 test('Undo takes a cut back and Redo puts it back', { tag: ['@plan-2.7'] }, async ({ page }) => {
@@ -503,4 +506,83 @@ test('A finger shows where the cut will land before it cuts', { tag: ['@plan-2.1
   await finger('touchEnd');
   await expect(page.locator('.bench-hint')).not.toHaveText('That misses the part');
   expect(await cutsOf(page, 'order-first')).toHaveLength(1);
+});
+
+test('"Move" picks a cut up and puts it down somewhere else', { tag: ['@plan-2.20'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  const hint = page.locator('.bench-hint');
+  const drag = async (from: [number, number], to: [number, number], check?: () => Promise<void>) => {
+    const start = await pagePointOfPart(page, ...from);
+    const end = await pagePointOfPart(page, ...to);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 6 });
+    await check?.();
+    await page.mouse.up();
+  };
+  await test.step('Step 1: one hole, 5 mm above the centre line', async () => {
+    await clickPart(page, -17, 5);
+    await expect(weight).toHaveText('69.9 g');
+  });
+  await test.step('Step 2: Move', async () => {
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(hint).toHaveText('Drag a cut to move it');
+  });
+  await test.step('Step 3: drag it to the centre line', async () => {
+    await drag([-17, 5], [-16.6, 0.4], async () => {
+      await expect.poll(() => guidesShown(page)).toBe(1);
+    });
+    await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 0, diameter: 10 }]);
+    await expect(weight).toHaveText('69.9 g');
+  });
+  await test.step('Step 4: onto a dashed ring is refused', async () => {
+    await drag([-17, 0], [-34, 19]);
+    await expect(hint).toHaveText('Keep clear of the dashed rings: the client’s bolts need them');
+    expect(await cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 0, diameter: 10 }]);
+  });
+  await test.step('Step 5: Undo', async () => {
+    await page.getByRole('button', { name: 'Undo' }).click();
+  });
+  await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 5, diameter: 10 }]);
+
+  // With the keyboard: Enter picks up, the arrow keys move, Enter puts down.
+  await page.getByRole('application').focus();
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Shift+ArrowLeft');
+  for (let step = 0; step < 2; step++) await page.keyboard.press('ArrowLeft');
+  for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(hint).toHaveText('Arrow keys move it, Enter puts it down');
+  for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 0, diameter: 10 }]);
+
+  // With a mirror on, the copy the cut was made with moves too.
+  await page.getByRole('button', { name: 'Clear all cuts' }).click();
+  await page.getByRole('button', { name: 'Mirror left to right' }).click();
+  await page.getByRole('button', { name: 'Drill 10 mm' }).click();
+  await clickPart(page, -17, 5);
+  await expect(weight).toHaveText('68.6 g');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await drag([-17, 5], [-20, -8]);
+  await expect.poll(async () => (await cutsOf(page, 'order-first')).map((cut) => [cut.x, cut.y])).toEqual([[-20, -8], [20, -8]]);
+});
+
+test('"Move" works under a finger', { tag: ['@plan-2.20'] }, async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a touch screen');
+  await openFirstOrder(page);
+  await clickPart(page, -17, 5);
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('69.9 g');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  const client = await page.context().newCDPSession(page);
+  const finger = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => {
+    const point = await pagePointOfPart(page, x, y);
+    await client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }] });
+  };
+  await finger('touchStart', -17, 5);
+  await finger('touchMove', -17, 2);
+  await finger('touchMove', -16.6, 0.4);
+  await expect.poll(() => guidesShown(page)).toBe(1);
+  await finger('touchEnd');
+  await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 0, diameter: 10 }]);
 });

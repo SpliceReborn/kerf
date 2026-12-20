@@ -313,6 +313,8 @@ The specs in this folder automate them.
 
 - "Drill 10 mm" is the chosen tool, and "Mirror left to right" and "Mirror top to bottom" are
   off
+- The two buttons can be told apart by their words as well as their signs: "Mirror ↔" and
+  "Mirror ↕" (both read "Mirror" until 20 Dec 2026)
 
 ### 2.7 Undo takes a cut back and Redo puts it back
 
@@ -673,6 +675,43 @@ The specs in this folder automate them.
 - "Got it" does the same without turning "Repeat" on
 - On a phone, where the note sits in the side panel, the client's name is back in view once
   the note is gone
+
+### 2.20 "Move" picks a cut up and puts it down somewhere else
+
+- **Source:** KAI's decision, 20 Dec 2026, following Darren's wish for cuts that line up: a
+  hole a millimetre out of line could only be erased and drilled again. The guides work
+  while a cut is moved (the cut itself gives none). Key: D
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. With "Drill 10 mm", click the plate 17 mm left of centre and 5 mm above it.
+   - Expected: "Weight" shows "69.9 g"
+2. Choose "Move".
+   - Expected: the hint says "Drag a cut to move it"
+3. Press on the hole, drag to 16.6 mm left of centre and 0.4 mm above it, and let go.
+   - Expected: while dragging, the hole's outline follows the pointer and, near the centre
+     line, a guide shows
+   - Expected: the hole now sits 17 mm left of centre, on the centre line; "Weight" still
+     shows "69.9 g"
+4. Press on the hole, drag it onto the dashed ring of the upper left bolt hole (34 mm left,
+   19 mm above centre), and let go.
+   - Expected: the hint says "Keep clear of the dashed rings: the client’s bolts need them"
+     and the hole stays where it was
+5. Click "Undo".
+
+**Expected**
+
+- The hole is back where it was first drilled, 5 mm above the centre line: a move is one step
+  for "Undo"
+- With the keyboard: the focus on the part, "Move" chosen, Enter picks up the cut under the
+  aim (the hint says "Arrow keys move it, Enter puts it down"), the arrow keys move it and
+  Enter puts it down
+- While a "Mirror" or "Repeat" is on, the copies the cut would have been made with move with
+  it
 
 ## 3. Production and payment
 
@@ -1345,6 +1384,7 @@ shop keeps them.
   - "1 2 3 4" "On the bench: the drills"
   - "P S T Y" "Pocket, slot, isogrid up and down"
   - "E" "Erase"
+  - "D" "Move a cut"
   - "X V" "Mirror left to right, top to bottom"
   - "R" "Repeat around the centre"
   - "G" "Guide lines on and off (hold Alt to aim without them)"

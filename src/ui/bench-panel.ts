@@ -8,7 +8,7 @@ import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
 import { blankScript, cutKey, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
-import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, type Guide } from '../game/alignment.ts';
+import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, cutCentre, cutMovedTo, type Guide } from '../game/alignment.ts';
 import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
 import { bounds, containsPoint, type Point } from '../game/shapes.ts';
 import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, secondsToMake, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
@@ -24,6 +24,7 @@ type Tool =
   | { kind: 'pocket' }
   | { kind: 'slot' }
   | { kind: 'triangle'; flipped: boolean }
+  | { kind: 'move' }
   | { kind: 'erase' };
 
 interface ToolButton {
@@ -44,6 +45,7 @@ const toolButtons: ToolButton[] = [
   { tool: { kind: 'slot' }, label: 'Slot', key: 's', icon: icons.slot, locked: (s) => needsAMill(s) ?? (owns(s, 'slot') ? null : 'Buy the slot cutter in the shop') },
   { tool: { kind: 'triangle', flipped: false }, label: 'Isogrid up', key: 't', icon: icons.triangleUp, locked: (s) => needsAMill(s) ?? (owns(s, 'triangle') ? null : 'Buy the isogrid cutter in the shop') },
   { tool: { kind: 'triangle', flipped: true }, label: 'Isogrid down', key: 'y', icon: icons.triangleDown, locked: (s) => needsAMill(s) ?? (owns(s, 'triangle') ? null : 'Buy the isogrid cutter in the shop') },
+  { tool: { kind: 'move' }, label: 'Move', key: 'd', icon: icons.move, locked: () => null },
   { tool: { kind: 'erase' }, label: 'Erase', key: 'e', icon: icons.erase, locked: () => null },
 ];
 
@@ -126,6 +128,11 @@ export class BenchPanel {
   /** The guides that caught the last aim. */
   private guides: Guide[] = [];
   private shownTip: TipName | null = null;
+  /**
+   * A cut picked up with "Move": its place in `cuts`, the copies lifted with it, and how far
+   * its centre was from the pointer when it was picked up.
+   */
+  private moving: { index: number; lifted: Set<number>; offset: Point; byKeyboard: boolean } | null = null;
   /** The "Guides" switch: kept from order to order, as a way of working and not a setting of one part. */
   private guidesOn = true;
   /** Said once in the hint line after a cut, until the next change. */
@@ -234,9 +241,9 @@ export class BenchPanel {
       tools.append(node);
     }
     ui.mirrorX = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror left to right', 'aria-pressed': 'false', title: 'Mirror left to right (X)' });
-    ui.mirrorX.append(svg(icons.mirrorX), element('span', { class: 'tool-name' }, 'Mirror'));
+    ui.mirrorX.append(svg(icons.mirrorX), element('span', { class: 'tool-name' }, 'Mirror ↔'));
     ui.mirrorY = element('button', { type: 'button', class: 'tool', 'aria-label': 'Mirror top to bottom', 'aria-pressed': 'false', title: 'Mirror top to bottom (V)' });
-    ui.mirrorY.append(svg(icons.mirrorY), element('span', { class: 'tool-name' }, 'Mirror'));
+    ui.mirrorY.append(svg(icons.mirrorY), element('span', { class: 'tool-name' }, 'Mirror ↕'));
     ui.repeat = element('button', { type: 'button', class: 'tool', 'aria-label': 'Repeat around the centre', 'aria-pressed': 'false', title: 'Repeat around the centre (R)' });
     ui.repeat.append(svg(icons.around), element('span', { class: 'tool-name' }, 'Repeat'));
     ui.fewer = element('button', { type: 'button', class: 'copies-step', 'aria-label': 'Fewer copies' }, '−');
@@ -314,11 +321,18 @@ export class BenchPanel {
       this.lastPointer = null;
       if (!this.dragStart) this.view.clearGhost();
     });
-    canvas.addEventListener('pointercancel', (event) => this.touches.delete(event.pointerId));
+    canvas.addEventListener('pointercancel', (event) => {
+      this.touches.delete(event.pointerId);
+      this.moving = null;
+    });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
     canvas.setAttribute('aria-label', 'The part: arrow keys aim, Enter cuts, Delete erases');
+    canvas.addEventListener('blur', () => {
+      // A cut picked up with the keyboard is put back when the focus leaves the part.
+      if (this.moving?.byKeyboard) this.moving = null;
+    });
     canvas.addEventListener('focus', () => {
       this.keyboardPoint ??= this.order ? this.blankCentre() : null;
       if (this.keyboardPoint) this.showGhostAt(this.aim(this.keyboardPoint, keyboardReach));
@@ -348,6 +362,13 @@ export class BenchPanel {
     // it alone, and no tool key changes the design behind it.
     if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
+      // Escape first puts back a cut picked up with "Move"; pressed again it closes the bench.
+      if (this.moving) {
+        this.moving = null;
+        this.view.clearGhost();
+        this.refresh();
+        return;
+      }
       this.close();
       return;
     }
@@ -382,6 +403,7 @@ export class BenchPanel {
     this.lastFigures = null;
     this.lastChange = null;
     this.note = null;
+    this.moving = null;
     // One copy between each pair of bolts is the pattern a flange asks for.
     this.copies = boltCircleOf(order.blank)?.angles.length ?? fewestCopies;
     this.guides = [];
@@ -447,6 +469,7 @@ export class BenchPanel {
     }
     this.tool = button.tool;
     this.note = null;
+    this.moving = null;
     // The whole bench, not the tools alone: the hint line depends on the tool.
     this.refresh();
     if (this.lastPointer) this.showGhostAt(this.lastPointer);
@@ -549,20 +572,26 @@ export class BenchPanel {
    * millimetres. Erasing and the far corner of a dragged pocket have nothing to line up.
    */
   private aim(point: Point, reach = pointerReach, withoutGuides = false): Point {
-    const free = withoutGuides || !this.guidesOn || this.tool.kind === 'erase' || (this.tool.kind === 'pocket' && this.dragStart !== null);
-    if (!this.order || free) {
+    // "Move" lines nothing up until a cut is picked up.
+    const idle = this.tool.kind === 'erase' || (this.tool.kind === 'move' && !this.moving) || (this.tool.kind === 'pocket' && this.dragStart !== null);
+    if (!this.order || idle || withoutGuides || !this.guidesOn) {
       this.guides = [];
       return { x: snap(point.x), y: snap(point.y) };
     }
-    const aim = aimWithGuides(this.order.blank, this.cuts, point, reach);
+    // A cut being moved gives no guides: it would only be caught by where it was.
+    const cuts = this.moving ? this.cuts.filter((_, index) => !this.moving!.lifted.has(index)) : this.cuts;
+    const aim = aimWithGuides(this.order.blank, cuts, point, reach);
     this.guides = aim.guides;
     return aim.point;
   }
 
+  private touchReach(): number {
+    return Math.min(widestTouchReach, Math.max(pointerReach, touchReachPixels / this.view.pixelsPerMillimetre()));
+  }
+
   /** The aim for a mouse, pen or finger: a finger gets a wider catch, and Alt held aims without guides. */
   private aimOf(event: PointerEvent): Point {
-    const reach = event.pointerType === 'touch' ? Math.min(widestTouchReach, Math.max(pointerReach, touchReachPixels / this.view.pixelsPerMillimetre())) : pointerReach;
-    return this.aim(this.view.pointerAt(event).point, reach, event.altKey);
+    return this.aim(this.view.pointerAt(event).point, event.pointerType === 'touch' ? this.touchReach() : pointerReach, event.altKey);
   }
 
   /** How many guides show, for the specs. */
@@ -588,6 +617,7 @@ export class BenchPanel {
         if (!from || Math.hypot(at.x - from.x, at.y - from.y) < 3) return { kind: 'slot', x1: at.x - 8, y1: at.y, x2: at.x + 8, y2: at.y, width: 8 };
         return { kind: 'slot', x1: from.x, y1: from.y, x2: at.x, y2: at.y, width: 8 };
       }
+      case 'move':
       case 'erase':
         return null;
     }
@@ -641,6 +671,10 @@ export class BenchPanel {
       this.view.showAlignment([], point);
       return;
     }
+    if (this.tool.kind === 'move') {
+      this.showMoveGhost(point);
+      return;
+    }
     const cut = this.cutFor(point, this.dragStart);
     if (!cut) return;
     const copies = this.withCopies(cut);
@@ -650,8 +684,64 @@ export class BenchPanel {
     this.view.showAlignment(this.guides, point);
   }
 
+  /** With "Move": the cut under the pointer, or the cut being moved (and its copies) at the aim. */
+  private showMoveGhost(point: Point): void {
+    if (!this.moving) {
+      const index = this.cutUnder(point);
+      this.view.showGhost(index >= 0 ? [cutOutline(this.cuts[index]!)] : [], true);
+      this.view.showAlignment([], point);
+      return;
+    }
+    const copies = this.withCopies(cutMovedTo(this.cuts[this.moving.index]!, point));
+    const allowed = this.allowed(copies);
+    this.view.showGhost(copies.map(cutOutline), allowed[0] ? allowed : false);
+    this.view.showAlignment(this.guides, point);
+  }
+
+  /** Picks up the cut under `at`, with the copies it would have been made with. False when nothing is there. */
+  private pickUp(at: Point, byKeyboard: boolean): boolean {
+    const index = this.cutUnder(at);
+    if (index < 0) return false;
+    const centre = cutCentre(this.cuts[index]!);
+    this.moving = { index, lifted: new Set(this.cutsToErase(at)), offset: { x: centre.x - at.x, y: centre.y - at.y }, byKeyboard };
+    return true;
+  }
+
+  /** Where the centre of the cut being moved lands for a pointer at `point`. */
+  private aimWhileMoving(point: Point, reach: number, withoutGuides = false): Point {
+    const offset = this.moving!.offset;
+    return this.aim({ x: point.x + offset.x, y: point.y + offset.y }, reach, withoutGuides);
+  }
+
+  /** Puts the cut being moved down at `centre`: one step for "Undo", refused like any cut that does not fit. */
+  private putDown(centre: Point): void {
+    const moving = this.moving;
+    if (!moving || !this.order) return;
+    this.moving = null;
+    const cut = this.cuts[moving.index]!;
+    const moved = cutMovedTo(cut, centre);
+    if (cutKey(moved) === cutKey(cut)) return;
+    const copies = this.withCopies(moved);
+    const allowed = this.allowed(copies);
+    if (!allowed[0]) {
+      this.refuse(moved);
+      return;
+    }
+    const rest = this.cuts.filter((_, index) => !moving.lifted.has(index));
+    const existing = new Set(rest.map(cutKey));
+    const fresh = copies.filter((copy, index) => allowed[index] && !existing.has(cutKey(copy)));
+    this.hooks.play('undo');
+    this.setCuts([...rest, ...fresh]);
+  }
+
   private pointerMove(event: PointerEvent): void {
     if (!this.order) return;
+    if (this.moving && !this.moving.byKeyboard) {
+      const reach = event.pointerType === 'touch' ? this.touchReach() : pointerReach;
+      this.lastPointer = this.aimWhileMoving(this.view.pointerAt(event).point, reach, event.altKey);
+      this.showGhostAt(this.lastPointer);
+      return;
+    }
     this.lastPointer = this.aimOf(event);
     this.showGhostAt(this.lastPointer);
   }
@@ -665,10 +755,16 @@ export class BenchPanel {
         this.gestureCancelled = true;
         this.dragStart = null;
         this.pendingTap = null;
+        this.moving = null;
         this.view.clearGhost();
         return;
       }
       this.gestureCancelled = false;
+    }
+    if (this.tool.kind === 'move') {
+      // Picked up by where the pointer is, not by where a guide would put it.
+      if (this.pickUp(this.view.pointerAt(event).point, false)) this.view.canvas.setPointerCapture(event.pointerId);
+      return;
     }
     if (this.tool.kind === 'pocket' || this.tool.kind === 'slot') {
       this.dragStart = point;
@@ -702,6 +798,13 @@ export class BenchPanel {
       }
     }
     if (!this.order) return;
+    if (this.moving && !this.moving.byKeyboard) {
+      const reach = event.pointerType === 'touch' ? this.touchReach() : pointerReach;
+      const centre = this.aimWhileMoving(this.view.pointerAt(event).point, reach, event.altKey);
+      this.putDown(centre);
+      this.view.clearGhost();
+      return;
+    }
     const point = this.aimOf(event);
     if (this.pendingTap) {
       this.pendingTap = null;
@@ -734,7 +837,17 @@ export class BenchPanel {
       event.preventDefault();
       const [dx, dy] = moves[event.key]!;
       this.keyboardPoint = { x: point.x + dx, y: point.y + dy };
-      this.showGhostAt(this.aim(this.keyboardPoint, keyboardReach));
+      this.showGhostAt(this.moving ? this.aimWhileMoving(this.keyboardPoint, keyboardReach) : this.aim(this.keyboardPoint, keyboardReach));
+    } else if ((event.key === 'Enter' || event.key === ' ') && this.tool.kind === 'move') {
+      // Enter picks the cut under the aim up; the arrow keys move it; Enter puts it down.
+      event.preventDefault();
+      if (this.moving) {
+        this.putDown(this.aimWhileMoving(point, keyboardReach));
+        this.showGhostAt(point);
+      } else if (this.pickUp(point, true)) {
+        this.showGhostAt(this.aimWhileMoving(point, keyboardReach));
+      }
+      this.elements.hint!.textContent = this.moving ? 'Arrow keys move it, Enter puts it down' : 'Drag a cut to move it';
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       this.tapAt(this.aim(point, keyboardReach));
@@ -742,6 +855,7 @@ export class BenchPanel {
       this.showGhostAt(this.aim(point, keyboardReach));
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
+      this.moving = null;
       this.eraseCutAt(point);
     }
   }
@@ -766,13 +880,7 @@ export class BenchPanel {
     const copies = this.withCopies(cut);
     const allowed = this.allowed(copies);
     if (!allowed[0]) {
-      const reason = problemsWith(this.order!.blank, [cut], this.order!.minimumWall)[0]?.reason;
-      this.elements.hint!.textContent = reason === 'bolt-hole' ? 'Keep clear of the dashed rings: the client’s bolts need them' : 'That misses the part';
-      this.root.classList.remove('refused');
-      void this.root.offsetWidth;
-      this.root.classList.add('refused');
-      setTimeout(() => this.root.classList.remove('refused'), 1600);
-      this.hooks.play('refusal');
+      this.refuse(cut);
       return;
     }
     // A cut on top of an identical one adds machine time and takes off no weight.
@@ -793,10 +901,23 @@ export class BenchPanel {
     }
   }
 
+  /** Says why a cut cannot go where it was aimed, with the shake and the sound of a refusal. */
+  private refuse(cut: Cut): void {
+    const reason = problemsWith(this.order!.blank, [cut], this.order!.minimumWall)[0]?.reason;
+    this.elements.hint!.textContent = reason === 'bolt-hole' ? 'Keep clear of the dashed rings: the client’s bolts need them' : 'That misses the part';
+    this.root.classList.remove('refused');
+    void this.root.offsetWidth;
+    this.root.classList.add('refused');
+    setTimeout(() => this.root.classList.remove('refused'), 1600);
+    this.hooks.play('refusal');
+  }
+
   private setCuts(cuts: Cut[], keepUndone = false): void {
     this.history.push(this.cuts);
     if (this.history.length > 60) this.history.shift();
     this.note = null;
+    // The cuts change under a cut that is picked up: its place in the list no longer holds.
+    this.moving = null;
     // A new cut starts a new path: what was undone before it can no longer be redone.
     if (!keepUndone) this.undone = [];
     this.cuts = cuts;
@@ -808,6 +929,7 @@ export class BenchPanel {
   private undo(): void {
     const previous = this.history.pop();
     if (!previous) return;
+    this.moving = null;
     this.hooks.play('undo');
     this.undone.push(this.cuts);
     this.cuts = previous;
@@ -878,6 +1000,7 @@ export class BenchPanel {
   /** Sculta refused the newest cuts: put the part back as it was and say so. */
   private takeBackRejectedCut(key: string): void {
     if (key !== this.currentKey()) return;
+    this.moving = null;
     const previous = this.history.pop();
     this.cuts = previous ?? [];
     this.undone = [];
@@ -1059,6 +1182,7 @@ export class BenchPanel {
   private hintText(weight: number | null, over: boolean, thin: boolean, marked: boolean, split: boolean): string {
     const order = this.order!;
     if (this.tool.kind === 'erase') return 'Tap a cut to remove it';
+    if (this.tool.kind === 'move') return this.moving?.byKeyboard ? 'Arrow keys move it, Enter puts it down' : 'Drag a cut to move it';
     if (this.note) return this.note;
     // Said before anything else: the player has asked for copies this tool cannot make.
     if (this.repeating && this.tool.kind === 'pocket' && !canRepeat({ kind: 'pocket', x: 0, y: 0, width: 1, height: 1 }, this.copies)) return 'A pocket repeats 2 or 4 times: this one is cut once';

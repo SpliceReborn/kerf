@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSculta } from 'sculta-3d';
-import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround } from './alignment.ts';
+import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, cutMovedTo } from './alignment.ts';
 import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
 import { cutKey, finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
 import { firstOrder } from './state.ts';
@@ -141,6 +141,11 @@ test('pockets and triangles repeat only where the turned copy is a cut the mill 
   assert.equal(canRepeat(triangle, 4), false);
   assert.deepEqual(copiesAround(triangle, { x: 0, y: 0 }, 6).map((copy) => copy.kind === 'triangle' && copy.flipped), [false, true, false, true, false, true]);
   assert.deepEqual(copiesAround(triangle, { x: 0, y: 0 }, 3).map((copy) => copy.kind === 'triangle' && copy.flipped), [false, false, false]);
+});
+
+test('a moved cut keeps its size and, for a slot, its length and direction', () => {
+  assert.deepEqual(cutMovedTo({ kind: 'hole', x: -17, y: 5, diameter: 10 }, { x: -17, y: 0 }), { kind: 'hole', x: -17, y: 0, diameter: 10 });
+  assert.deepEqual(cutMovedTo({ kind: 'slot', x1: 0, y1: 0, x2: 10, y2: 4, width: 8 }, { x: 15, y: 12 }), { kind: 'slot', x1: 10, y1: 10, x2: 20, y2: 14, width: 8 });
 });
 
 function ordersOfEveryShape(): Order[] {
