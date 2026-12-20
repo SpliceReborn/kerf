@@ -325,6 +325,14 @@ All four ideas listed here before 20 Dec 2026 are built (see "Added on 20 Dec 20
 
 ## Gotchas
 
+- Two Playwright runs at the same time delete each other's trace files (one shared
+  `test-results` folder): tests then fail with "ENOENT ... .trace". Run them one after another.
+- The speed check "Opening the bench and cutting never stalls a frame", run on its own with
+  `-g`, shows a 200 ms frame on any commit; run with the other three it passes. A busy
+  machine fails the two floor checks as well. On 20 Dec 2026 all four passed on `c0025dc`
+  once the machine was quiet.
+- A real pointer is true to a pixel, 0.14 to 0.43 mm on the bench: a spec that needs an exact
+  whole millimetre near a guide must not rely on the click landing exactly.
 - Sculta's GLB is Y-up: its (x, y, z) arrives in three.js as (x, z, -y).
 - Sculta exports no texture coordinates; the belt gets planar ones in `model-library.ts`.
 - The worker stops a job at the first failing step; `PartGeometryStore` marks failed keys
