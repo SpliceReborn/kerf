@@ -2,7 +2,7 @@
 
 ## Start here
 
-**As of** 20 Dec 2026, about 12:20: written during a session Darren left running while he was
+**As of** 20 Dec 2026, 12:15: written during a session Darren left running while he was
 out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 26
 commits ahead of origin, nothing pushed), 56 unit tests, 95 browser runs and one skipped (49
 scenarios at laptop and phone sizes), 4 speed checks, the play-through bot at both sizes. The
