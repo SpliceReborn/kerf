@@ -68,9 +68,10 @@ session may still be going: `git log` shows anything newer than this page.
 1. Darren plays it: `npm run dev`, http://localhost:4380/. Things to try: drill two holes
    close together (the wall figure), a repeat order's "Make again", close the tab for a
    minute with a line running, buy a Mk II drill, move the camera and "Reset view", click
-   the level, open "Keys" in "Settings". Screenshots of every new screen, from the last look
-   run of this session: `E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 E2E_LOOK_DIR=<folder>
-   npx playwright test e2e/look` makes them again (22 runs, under two minutes).
+   the level, open "Keys" in "Settings". Screenshots of every screen as it stood at the end
+   of this session: `e2e-results/look-20-dec/` (91 pictures, laptop and phone; the folder is
+   not in git). `E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 E2E_LOOK_DIR=<folder> npx
+   playwright test e2e/look` makes them again (24 runs, under two minutes).
 2. Darren listens: http://localhost:4380/sounds.html plays each sound alone; then five
    minutes of play. Adjust levels from what he says (how: kerf-notes, "Sound").
 3. Review with Darren: the whole plan except section 5 scenarios 5.1 to 5.6 is `Reviewed: no`.

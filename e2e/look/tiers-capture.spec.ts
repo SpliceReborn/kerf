@@ -44,6 +44,7 @@ test('captures machine tiers and the foreman at work', async ({ page }, testInfo
   await shot('tiers-close');
 
   await addRepeatOrders(page, 1);
-  await expect(page.getByText('The foreman started Line 1')).toBeVisible();
+  // The foreman takes the idle line that finishes soonest: Line 3, with the Mk III drill.
+  await expect(page.getByText('The foreman started Line 3')).toBeVisible();
   await shot('foreman-started');
 });
