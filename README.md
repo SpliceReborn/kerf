@@ -50,12 +50,16 @@ To hear every sound on its own, open http://localhost:4380/sounds.html on the de
 ## Where things are
 
 - `src/game/`: the rules as plain TypeScript (shapes, parts, orders, shop, line simulation).
-- `src/sculta/`: the Web Worker that runs Sculta, and its client.
+- `src/sculta/`: the Web Worker that runs Sculta, its client, and `measure.ts`: how a part is
+  weighed and its thinnest wall found (one rule for the browser and the unit tests).
 - `src/models/`: Sculta scripts for every machine and the yard.
 - `src/render/`: three.js scene, the factory and line views, the bench view.
 - `src/ui/`: the interface over the floor and the bench panel.
 - `src/sound/`: sound recipes, machine sounds, the music, and the player that mixes them.
-- `e2e/game/plan.md`: the test plan; `e2e/look/`: screenshot runs for judging the look.
+- `e2e/game/plan.md`: the test plan; `e2e/look/`: screenshot runs for judging the look;
+  `e2e/play/`: a bot that plays a grown shop; `e2e/README.md` says how each is run.
+- `src/game/pacing.test.ts`: how fast a plain bot grows a shop, as a guard for changes to pay,
+  times and prices.
 
 ## Licence
 
