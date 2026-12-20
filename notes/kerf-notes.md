@@ -133,6 +133,15 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - `src/game/parts.test.ts`: the exact wall measurement (the three-hole case the sampled
   analysis misses, overlapping holes as one opening, a hole near and through the edge).
 - `src/game/state.test.ts`: making again, time away and its cost, an older save still opening.
+- `e2e/play/play-through.spec.ts` (run when asked for, by path): a bot starts from a level 6
+  shop with $60,000, buys what it can, then for three minutes at four times speed takes
+  orders, drills the hole grid, and makes repeat orders again. It fails on any console error
+  or any order it cannot make. On 20 Dec 2026 it found two faults: the shop panel opened
+  empty for a moment, and the hole grid of the order proof sat on half millimetres while the
+  bench places cuts on whole ones (a hole could land 0.1 mm too close to a slanted edge).
+  `E2E_PLAY_SECONDS` sets the length.
+- `src/game/orders.test.ts` now proves 140 orders (20 at each level), with the exact wall
+  measurement and the grid on whole millimetres.
 - `e2e/performance/plan.md`: four speed checks, opt-in; they fail on the code before 20 Dec 2026
   (frames of 50 to 117 ms) and pass now.
 

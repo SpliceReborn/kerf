@@ -11,7 +11,9 @@ export function gridOfHoles(blank: Blank, minimumWall: number, diameter: number,
   const rings = blank.boltHoles.map((hole) => circle({ x: hole.x, y: hole.y }, hole.diameter / 2 + boltRing(minimumWall) + spare));
   for (let y = box.minY + pitch / 2; y < box.maxY; y += pitch) {
     for (let x = box.minX + pitch / 2; x < box.maxX; x += pitch) {
-      const cut: Cut = { kind: 'hole', x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2, diameter };
+      // On whole millimetres, where the bench places every cut: half millimetres would be moved
+      // by the bench, by up to 0.7 mm towards a slanted edge, which is more than the spare.
+      const cut: Cut = { kind: 'hole', x: Math.round(x), y: Math.round(y), diameter };
       const outline = cutOutline(cut);
       // The point-by-point checks run only near the edge; further in, the hole's enclosing
       // circle settles them.

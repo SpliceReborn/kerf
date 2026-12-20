@@ -21,6 +21,7 @@ npm run test:unit    # rules and geometry, with the real Sculta engine in Node
 npm run test:e2e     # browser specs on the production build, laptop and phone sizes
 E2E_LOOK=1 E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/look   # screenshots for judging the look
 E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/listen --project=desktop   # every sound as a WAV, with loudness
+E2E_BASE_URL=http://localhost:4380 npx playwright test e2e/play --project=desktop   # a bot plays a grown shop for three minutes
 npm run build        # static site in dist/
 ```
 

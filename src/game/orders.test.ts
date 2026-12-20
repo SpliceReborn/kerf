@@ -28,7 +28,7 @@ test('bolt holes sit inside the blank with a full wall around them', () => {
 // level and in any metal. The untouched blank must also meet the order's own minimum wall.
 test('every order, at every level and in every metal, can be met with a grid of 6 or 10 mm holes', async () => {
   for (let level = 1; level <= 7; level++) {
-    for (let seed = 1; seed <= 7; seed++) {
+    for (let seed = 1; seed <= 20; seed++) {
       const order = generateOrder(seed * 7919 + level * 104729, context(level));
       const label = `level ${level} seed ${seed} ${order.shape} ${order.blank.material}`;
       const blank = await measurePart(finishedPartScript(order.blank, []), wallCheck(order.blank, []));

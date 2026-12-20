@@ -212,6 +212,8 @@ export class FloorInterface {
     this.shopButton.setAttribute('aria-expanded', String(show));
     this.shopKey = '';
     if (!show) return;
+    // Drawn now, not at the next refresh: the panel never opens empty or with old prices.
+    this.refreshShop();
     this.settings.toggle(false);
     this.toggleProgress(false);
     this.hooks.shopOpened();
