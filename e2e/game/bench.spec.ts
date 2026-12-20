@@ -173,6 +173,24 @@ test('The first time a line has a mill, the bench points at "Pocket"', { tag: ['
   await expect(tip).toBeHidden();
 });
 
+test('The bench takes the keyboard while it is open, and gives it back to the order’s card', { tag: ['@plan-2.11'] }, async ({ page }) => {
+  const card = page.getByRole('button', { name: /^Order from Halden Aero/ });
+  const bench = page.getByRole('dialog', { name: 'Halden Aero' });
+  await test.step('Step 1: open the order with the keyboard', async () => {
+    await card.focus();
+    await page.keyboard.press('Enter');
+    await expect(bench).toBeVisible();
+    await expect(bench).toBeFocused();
+    await expect(page.locator('.floor')).toHaveAttribute('inert', '');
+  });
+  await test.step('Step 2: Escape', async () => {
+    await page.keyboard.press('Escape');
+  });
+  await expect(bench).toBeHidden();
+  await expect(page.locator('.floor')).not.toHaveAttribute('inert');
+  await expect(card).toBeFocused();
+});
+
 test('The part can be drilled and erased with the keyboard alone', { tag: ['@plan-2.10'] }, async ({ page }) => {
   await openFirstOrder(page);
   const weight = page.getByLabel('Weight', { exact: true });

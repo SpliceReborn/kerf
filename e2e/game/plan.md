@@ -381,6 +381,26 @@ The specs in this folder automate them.
 
 - The hole under the aim is erased: "Weight" shows "69.9 g" again
 
+### 2.11 The bench takes the keyboard while it is open, and gives it back to the order's card
+
+- **Source:** KAI's decision, 20 Dec 2026: with the bench open, Tab still walked through the
+  buttons of the floor hidden behind it, and closing the bench left the focus nowhere
+- **Starting state:** a new shop
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Move the focus to the Halden Aero order's card and press Enter.
+   - Expected: the bench opens and has the focus; the floor behind it is switched off for the
+     keyboard and for screen readers
+2. Press Escape.
+
+**Expected**
+
+- The bench closes and the focus is back on the Halden Aero order's card
+
 ### 2.9 The first time a line has a mill, the bench points at "Pocket"
 
 - **Source:** KAI's decision, 20 Dec 2026: the tour ends before the mill, and nothing said
