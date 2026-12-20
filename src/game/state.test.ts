@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, buy, newGame, partSpacing, payoutFor, startJob, stockCostFor, type GameState } from './state.ts';
+import { advance, advanceWhileAway, buy, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, startJob, stockCostFor, type GameState } from './state.ts';
 import type { Cut } from './parts.ts';
 
 const fourHoles: Cut[] = [-17, 0, 17].map((x) => ({ kind: 'hole', x, y: 0, diameter: 10 }) as Cut);
@@ -100,4 +100,61 @@ test('new orders keep arriving until the board is full', () => {
   const state = newGame();
   advance(state, 200);
   assert.equal(state.board.length, 3);
+});
+
+/** A shop whose first client came back: the same plate, four more of them, cuts and weight kept. */
+function shopWithRepeatOrder(): GameState {
+  const state = newGame();
+  state.board.push({ ...state.board[0]!, id: 'repeat-test', quantity: 12, repeatCuts: fourHoles, repeatWeight: measuredWeight, expiresAt: 420 });
+  return state;
+}
+
+test('a repeat order is made again on the first idle line, with the cuts it was made with', () => {
+  const state = shopWithRepeatOrder();
+  assert.deepEqual(makeAgain(state, 'repeat-test'), { ok: true, lineIndex: 0 });
+  assert.deepEqual(state.lines[0]!.job?.cuts, fourHoles);
+  assert.equal(state.lines[0]!.job?.order.quantity, 12);
+  assert.ok(!state.board.some((order) => order.id === 'repeat-test'));
+});
+
+test('making again says why it cannot: no idle line, no mill, too little cash', () => {
+  const busy = shopWithRepeatOrder();
+  startFirstOrder(busy);
+  assert.deepEqual(makeAgain(busy, 'repeat-test'), { ok: false, reason: 'busy' });
+  const noMill = shopWithRepeatOrder();
+  noMill.board[1]!.repeatCuts = [{ kind: 'pocket', x: 0, y: 0, width: 20, height: 10 }];
+  assert.deepEqual(makeAgain(noMill, 'repeat-test'), { ok: false, reason: 'needs-mill' });
+  const poor = shopWithRepeatOrder();
+  poor.cash = 5;
+  assert.deepEqual(makeAgain(poor, 'repeat-test'), { ok: false, reason: 'cash' });
+  assert.deepEqual(makeAgain(poor, 'order-first'), { ok: false, reason: 'missing' });
+});
+
+test('the shop keeps working while the player is away, and reports what it did', () => {
+  const state = newGame();
+  startFirstOrder(state);
+  const cash = state.cash;
+  const report = advanceWhileAway(state, 600);
+  assert.equal(report.orders, 1);
+  assert.equal(report.late, 0);
+  assert.equal(report.reputationChange, 1);
+  assert.ok(Math.abs(report.cashChange - (state.cash - cash)) < 0.01);
+  assert.equal(state.lines[0]!.job, null);
+  assert.ok(Math.abs(state.time - 600) < 1e-6);
+});
+
+test('time away is capped, and a long absence with the foreman and four lines is worked through quickly', () => {
+  const state = shopWithRepeatOrder();
+  state.owned.push('foreman', 'line-2', 'line-3', 'line-4', 'sales');
+  for (let index = 1; index < 4; index++) state.lines.push({ ...state.lines[0]!, index, parts: [] });
+  state.cash = 5000;
+  const started = performance.now();
+  const report = advanceWhileAway(state, 3 * longestAwaySeconds);
+  const milliseconds = performance.now() - started;
+  assert.equal(report.capped, true);
+  assert.equal(report.seconds, longestAwaySeconds);
+  assert.ok(report.orders > 0, 'the foreman made the repeat order');
+  // Runs behind the opening title: it must not hold the page for long.
+  assert.ok(milliseconds < 1500, `took ${milliseconds.toFixed(0)} ms`);
+  console.log(`    ${longestAwaySeconds / 3600} hours away: ${milliseconds.toFixed(0)} ms, ${report.orders} orders`);
 });

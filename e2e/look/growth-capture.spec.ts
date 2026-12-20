@@ -86,7 +86,10 @@ test('captures a grown shop', async ({ page }, testInfo) => {
   await expect(page.getByLabel('Weight', { exact: true })).not.toHaveText('…');
   const tens = gridOfHoles(order.blank, order.minimumWall, 10);
   const sixes = gridOfHoles(order.blank, order.minimumWall, 6);
-  for (const cut of tens.length * 100 >= sixes.length * 36 ? tens : sixes) {
+  const useTens = tens.length * 100 >= sixes.length * 36;
+  // The bench opens with the 10 mm drill: a grid of 6 mm holes drilled with it splits the part.
+  await page.getByRole('button', { name: useTens ? 'Drill 10 mm' : 'Drill 6 mm' }).click();
+  for (const cut of useTens ? tens : sixes) {
     if (cut.kind === 'hole') await clickPart(page, cut.x, cut.y);
   }
   await page.getByRole('radio', { name: 'Line 2' }).click();

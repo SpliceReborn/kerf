@@ -3,11 +3,11 @@
 import { clients, type Order } from '../game/orders.ts';
 import { materials } from '../game/parts.ts';
 import { millLevel, nextTier, reputationForNextLevel, upgrades } from '../game/catalog.ts';
-import { buy, level, offerFor, type BuyResult, type GameState, type Purchase } from '../game/state.ts';
+import { buy, level, lineForRepeat, makeAgain, offerFor, stockCostFor, type AwayReport, type BuyResult, type GameState, type Purchase } from '../game/state.ts';
 import type { FactoryView } from '../render/factory-view.ts';
 import { element, svg } from './dom.ts';
 import { icons, upgradeIcon } from './icons.ts';
-import { duration, grams, millimetres, money } from './format.ts';
+import { duration, grams, longDuration, millimetres, money, plural } from './format.ts';
 import { partDrawing } from './drawings.ts';
 import { tourIsRunning } from './tour.ts';
 import { SettingsPanel, type SettingsHooks } from './settings-panel.ts';
@@ -20,6 +20,8 @@ export interface FloorHooks {
   openOrder(order: Order): void;
   speedChanged(speed: Speed): void;
   bought(purchase: Purchase): void;
+  /** A repeat order started from the board, without the bench. */
+  madeAgain(lineIndex: number): void;
   shopOpened(): void;
   /** Sound choices, the tour and a new shop: everything behind the "Settings" button. */
   settings: Omit<SettingsHooks, 'opened'>;
@@ -64,6 +66,9 @@ export class FloorInterface {
   private labelUpdates: Array<() => void> = [];
   private expiryBars = new Map<string, HTMLElement>();
   private orderCards = new Map<string, HTMLElement>();
+  /** "Make again" under each repeat order, by order id. */
+  private makeAgainButtons = new Map<string, { order: Order; button: HTMLButtonElement; label: HTMLElement }>();
+  private awayDialog = element('dialog', { class: 'away', 'aria-labelledby': 'away-title' });
   /** Parts of the floor the tour points at or sits beside. */
   readonly controls: HTMLElement;
   readonly speeds: HTMLElement;
@@ -119,7 +124,7 @@ export class FloorInterface {
     this.coachTip = element('span', { class: 'coach-tip', hidden: true }, 'Start here: open this order');
     const boardSection = element('section', { class: 'board', 'aria-labelledby': 'board-title' }, element('h2', { id: 'board-title' }, 'Orders', this.coachTip), this.board);
     this.boardSection = boardSection;
-    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.settings.root, this.toasts, this.credit);
+    this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.settings.root, this.toasts, this.credit, this.awayDialog);
   }
 
   setState(state: GameState): void {
@@ -184,9 +189,11 @@ export class FloorInterface {
       this.coachTip.hidden = !this.coaching();
       this.expiryBars.clear();
       this.orderCards.clear();
+      this.makeAgainButtons.clear();
       if (state.board.length === 0) this.board.replaceChildren(element('li', { class: 'board-empty' }, 'New orders arrive every half minute'));
-      else this.board.replaceChildren(...state.board.map((order) => element('li', {}, this.buildOrderCard(order))));
+      else this.board.replaceChildren(...state.board.map((order) => element('li', {}, this.buildOrderCard(order), order.repeatCuts ? this.buildMakeAgain(order) : null)));
     }
+    this.refreshMakeAgain();
     for (const order of state.board) {
       const bar = this.expiryBars.get(order.id);
       if (bar) bar.style.width = `${Math.max(0, Math.min(100, ((order.expiresAt - state.time) / 360) * 100))}%`;
@@ -199,7 +206,7 @@ export class FloorInterface {
     const card = element('button', {
       type: 'button',
       class: `order-card${order.id === 'order-first' && this.coaching() ? ' coach' : ''}`,
-      'aria-label': `Order from ${client.name}: ${order.quantity} ${order.shape}s`,
+      'aria-label': `Order from ${client.name}: ${order.quantity} ${order.shape}s${order.repeatCuts ? ', a repeat order' : ''}`,
     });
     this.orderCards.set(order.id, card);
     const monogram = element('span', { class: 'monogram small', style: `background:${client.colour}`, 'aria-hidden': 'true' }, monogramOf(client.name));
@@ -208,7 +215,8 @@ export class FloorInterface {
       { class: 'card-head' },
       monogram,
       element('span', { class: 'card-client' }, client.name),
-      order.repeatCuts ? element('span', { class: 'badge' }, 'Repeat') : null,
+      // A sign, not the word: the client's name needs the room.
+      order.repeatCuts ? element('span', { class: 'repeat-sign', role: 'img', 'aria-label': 'Repeat order', title: 'Repeat order' }, svg(icons.repeat)) : null,
       element('span', { class: 'card-quantity' }, `×${order.quantity}`),
     );
     const drawing = element('span', { class: 'card-drawing' });
@@ -236,6 +244,44 @@ export class FloorInterface {
     if (draft.length && !order.repeatCuts) card.append(element('span', { class: 'badge draft' }, 'Draft'));
     card.addEventListener('click', () => this.hooks.openOrder(order));
     return card;
+  }
+
+  /** A repeat order keeps its cuts, so it can start from the board: the card itself still opens the bench. */
+  private buildMakeAgain(order: Order): HTMLButtonElement {
+    const label = element('span');
+    const button = element('button', { type: 'button', class: 'make-again' }, svg(icons.repeat), label);
+    this.makeAgainButtons.set(order.id, { order, button, label });
+    button.addEventListener('click', () => {
+      const result = makeAgain(this.state, order.id);
+      if (!result.ok) {
+        // The button was right a moment ago: say what changed instead of doing nothing.
+        this.refreshMakeAgain();
+        this.toast('Not started', label.textContent ?? '', 'refused');
+        this.hooks.play('refusal');
+        return;
+      }
+      const client = clients[order.clientIndex]!;
+      this.toast(`Line ${result.lineIndex + 1} is cutting`, `${client.name}: ${plural(order.quantity, order.shape)}, as last time`, 'info');
+      this.hooks.madeAgain(result.lineIndex);
+      this.refresh();
+    });
+    return button;
+  }
+
+  /** Written in place, so the button under the pointer is never replaced as lines free up. */
+  private refreshMakeAgain(): void {
+    for (const { order, button, label } of this.makeAgainButtons.values()) {
+      const check = lineForRepeat(this.state, order);
+      const text = check.ok
+        ? `Make again on Line ${check.line.index + 1}`
+        : { busy: 'Every line is busy', 'needs-mill': 'Needs a mill on a line', cash: `Stock costs ${money(stockCostFor(order))}`, missing: 'Open it on the bench' }[check.reason];
+      if (label.textContent !== text) {
+        label.textContent = text;
+        const client = clients[order.clientIndex]!;
+        button.setAttribute('aria-label', `${text}: ${plural(order.quantity, order.shape)} for ${client.name}`);
+      }
+      button.disabled = !check.ok;
+    }
   }
 
   private buyButton(purchase: Purchase, label: string, busy = false, showLabel = false): HTMLButtonElement {
@@ -413,6 +459,33 @@ export class FloorInterface {
         setTimeout(() => floater.remove(), 2600);
       }
     }
+  }
+
+  /**
+   * What the shop did while the player was away, as a dialog: several deliveries at once would
+   * be lost in the messages, which fade after four seconds.
+   */
+  showAwayReport(report: AwayReport): void {
+    const row = (label: string, value: string, tone = '') => element('div', { class: 'away-row' }, element('dt', {}, label), element('dd', { class: tone }, value));
+    const carryOn = element('button', { type: 'button', class: 'primary' }, 'Carry on');
+    carryOn.addEventListener('click', () => this.awayDialog.close());
+    const time = longDuration(report.seconds);
+    this.awayDialog.replaceChildren(
+      element('h2', { id: 'away-title' }, 'While you were away'),
+      element('p', { class: 'away-lead' }, report.capped ? `The shop kept working for ${time}, the longest it runs alone.` : `The shop kept working for ${time}.`),
+      element(
+        'dl',
+        { class: 'away-rows' },
+        row('Orders delivered', String(report.orders)),
+        report.late > 0 ? row('Delivered late', String(report.late), 'bad') : null,
+        row('Cash', `${report.cashChange >= 0 ? '+' : ''}${money(report.cashChange)}`, report.cashChange >= 0 ? 'good' : 'bad'),
+        row('Reputation', `${report.reputationChange >= 0 ? '+' : ''}${report.reputationChange}`, report.reputationChange >= 0 ? 'good' : 'bad'),
+        report.levelAfter > report.levelBefore ? row('Level reached', String(report.levelAfter), 'good') : null,
+      ),
+      carryOn,
+    );
+    if (!this.awayDialog.open) this.awayDialog.showModal();
+    carryOn.focus();
   }
 
   toast(title: string, detail: string, kind: 'paid' | 'late' | 'level' | 'bought' | 'refused' | 'info'): void {

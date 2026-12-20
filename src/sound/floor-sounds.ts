@@ -33,6 +33,11 @@ export class FloorSounds {
     this.lookingAt = lookingAt;
   }
 
+  /** After a jump in time: the next look only takes note, as the first look at a shop does. */
+  forgetWhatItSaw(): void {
+    this.watcher = new FloorWatcher();
+  }
+
   /** Call every frame. `paused` silences the machines; `benchOpen` dulls the whole floor. */
   sync(state: GameState, paused: boolean, benchOpen: boolean): void {
     this.updateListener();

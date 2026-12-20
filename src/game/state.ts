@@ -98,6 +98,8 @@ export interface GameState {
   coached: string[];
   /** Cuts drawn on the bench for orders not yet started, by order id. */
   drafts: Record<string, Cut[]>;
+  /** Clock time of the last save, in milliseconds: how long the shop was left alone. */
+  savedAt?: number;
 }
 
 function newLine(index: number): Line {
@@ -229,7 +231,8 @@ export function buy(state: GameState, purchase: Purchase): BuyResult {
 // ---------------------------------------------------------------------------------------------
 // Starting a job
 
-export type StartResult = { ok: true } | { ok: false; reason: 'busy' | 'needs-mill' | 'too-heavy' | 'missing' | 'cash' };
+export type StartRefusal = 'busy' | 'needs-mill' | 'too-heavy' | 'missing' | 'cash';
+export type StartResult = { ok: true } | { ok: false; reason: StartRefusal };
 
 /** Stock for a whole order is bought up front, so a line never stops halfway for lack of cash. */
 export function stockCostFor(order: Order): number {
@@ -272,6 +275,29 @@ export function startJob(state: GameState, orderId: string, lineIndex: number, c
     stockSpent: stock,
   };
   return { ok: true };
+}
+
+export type MakeAgainCheck = { ok: true; line: Line } | { ok: false; reason: 'busy' | 'needs-mill' | 'cash' | 'missing' };
+
+/** The idle line that would make a repeat order again with its saved cuts, or why none can. */
+export function lineForRepeat(state: GameState, order: Order): MakeAgainCheck {
+  const cuts = order.repeatCuts;
+  if (!cuts || order.repeatWeight === undefined) return { ok: false, reason: 'missing' };
+  if (needsMill(cuts) && !anyMill(state)) return { ok: false, reason: 'needs-mill' };
+  const line = state.lines.find((candidate) => canRun(candidate, cuts));
+  if (!line) return { ok: false, reason: 'busy' };
+  if (state.cash < stockCostFor(order)) return { ok: false, reason: 'cash' };
+  return { ok: true, line };
+}
+
+/** Starts a repeat order on the first idle line that can run it, with the cuts that made it last time. */
+export function makeAgain(state: GameState, orderId: string): { ok: true; lineIndex: number } | { ok: false; reason: StartRefusal } {
+  const order = state.board.find((o) => o.id === orderId);
+  if (!order) return { ok: false, reason: 'missing' };
+  const check = lineForRepeat(state, order);
+  if (!check.ok) return check;
+  const result = startJob(state, order.id, check.line.index, order.repeatCuts!, order.repeatWeight!);
+  return result.ok ? { ok: true, lineIndex: check.line.index } : result;
 }
 
 /** Seconds per part on this line for a job: the slowest station sets the pace. */
@@ -394,10 +420,13 @@ function finishJob(state: GameState, line: Line): void {
 }
 
 function refillBoard(state: GameState): void {
-  const expired = state.board.filter((order) => order.expiresAt <= state.time);
-  for (const order of expired) delete state.drafts[order.id];
-  state.board = state.board.filter((order) => order.expiresAt > state.time);
-  for (const repeat of [...state.repeats]) {
+  // Checked 20 times a game second: most steps find nothing to do, and make no new lists.
+  if (state.board.some((order) => order.expiresAt <= state.time)) {
+    for (const order of state.board) if (order.expiresAt <= state.time) delete state.drafts[order.id];
+    state.board = state.board.filter((order) => order.expiresAt > state.time);
+  }
+  const repeatsDue = state.repeats.some((repeat) => repeat.appearsAt <= state.time);
+  for (const repeat of repeatsDue ? [...state.repeats] : []) {
     if (repeat.appearsAt <= state.time && state.board.length < boardSize(state)) {
       repeat.order.expiresAt = state.time + 420;
       state.board.push(repeat.order);
@@ -420,12 +449,8 @@ function refillBoard(state: GameState): void {
 
 /** The foreman starts waiting repeat orders on idle lines that can run them. */
 function foremanStartsRepeats(state: GameState): void {
-  if (!owns(state, 'foreman')) return;
-  for (const order of state.board.filter((o) => o.repeatCuts)) {
-    const line = state.lines.find((l) => canRun(l, order.repeatCuts!));
-    const weight = order.repeatWeight;
-    if (line && weight !== undefined) startJob(state, order.id, line.index, order.repeatCuts!, weight);
-  }
+  if (!owns(state, 'foreman') || !state.board.some((order) => order.repeatCuts)) return;
+  for (const order of state.board.filter((o) => o.repeatCuts)) makeAgain(state, order.id);
 }
 
 /** Advances the game by `seconds`, in small steps so fast-forward keeps the same rules. */
@@ -443,4 +468,59 @@ export function advance(state: GameState, seconds: number): void {
 
 export function linesAvailable(state: GameState): number {
   return linesOwned(new Set(state.owned));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Time away
+
+/**
+ * The shop keeps working this long after the player leaves, at normal speed. Two hours cost
+ * about 0.2 s to work through on a laptop, behind the opening title.
+ */
+export const longestAwaySeconds = 2 * 3600;
+/** Shorter absences (a reload, a glance at another tab) change nothing. */
+export const shortestAwaySeconds = 30;
+
+export interface AwayReport {
+  /** Seconds the shop worked alone, after the cap. */
+  seconds: number;
+  /** True when the player was away longer than the shop keeps working. */
+  capped: boolean;
+  orders: number;
+  late: number;
+  /** Cash now, less cash before: stock the foreman bought is already taken off. */
+  cashChange: number;
+  reputationChange: number;
+  levelBefore: number;
+  levelAfter: number;
+}
+
+/**
+ * Runs the shop for the time the player was away, with the same rules as play: lines finish
+ * their orders, the board turns over, and the foreman (if hired) keeps starting repeat orders.
+ */
+export function advanceWhileAway(state: GameState, awaySeconds: number): AwayReport {
+  const seconds = Math.min(awaySeconds, longestAwaySeconds);
+  const before = { cash: state.cash, reputation: state.reputation, level: level(state) };
+  let orders = 0;
+  let late = 0;
+  // In half minutes: `deliveries` keeps only the last 20, and no half minute brings that many.
+  for (let remaining = seconds; remaining > 0; remaining -= 30) {
+    const completed = state.completedOrders;
+    advance(state, Math.min(remaining, 30));
+    const fresh = state.completedOrders - completed;
+    if (fresh === 0) continue;
+    orders += fresh;
+    late += state.deliveries.slice(-fresh).filter((delivery) => delivery.late).length;
+  }
+  return {
+    seconds,
+    capped: awaySeconds > longestAwaySeconds,
+    orders,
+    late,
+    cashChange: Math.round((state.cash - before.cash) * 100) / 100,
+    reputationChange: state.reputation - before.reputation,
+    levelBefore: before.level,
+    levelAfter: level(state),
+  };
 }

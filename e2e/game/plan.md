@@ -62,6 +62,30 @@ The specs in this folder automate them.
 - "Cash" still shows "$577", Line 1 is still making the Halden Aero order, and the board no
   longer offers it
 
+### 1.3 After ten minutes away the shop has finished the order and says so
+
+- **Source:** KAI's decision, 21 Dec 2026, from the idea "progress while the game is closed".
+  The shop runs at normal speed for the time away, two hours at most, with the same rules as
+  play. Less than 30 seconds away changes nothing (1.2)
+- **Starting state:** a new shop, Line 1 making the Halden Aero order (as in 3.1, steps 1-3)
+- **Writes data:** No
+- **Automated:** `opening.spec.ts` (the spec moves the saved time back ten minutes, then
+  reloads)
+- **Reviewed:** no
+
+**Steps**
+
+1. Close Kerf, and open it again ten minutes later.
+   - Expected: a dialog titled "While you were away" says "The shop kept working for
+     10 minutes."
+   - Expected: it lists "Orders delivered" "1", "Cash" "+$207" and "Reputation" "+1"
+2. Click "Carry on".
+
+**Expected**
+
+- The dialog closes, "Cash" shows "$783", and the label over Line 1 says "Idle: pick an order"
+- No message about the payment drops in: the dialog has already said it
+
 ## 2. The design bench
 
 - **Related to:** Designing a part
@@ -210,6 +234,32 @@ The specs in this folder automate them.
 
 - A message says "Halden Aero paid $207" and "On time. +1 reputation"
 - "Cash" shows "$783", and the label over Line 1 says "Idle: pick an order"
+
+### 3.2 A repeat order is made again with one click
+
+- **Source:** KAI's decision, 21 Dec 2026, from the idea "a one-tap make again on repeat
+  orders". A repeat order keeps the cuts and the weight it was made with, so it can start
+  without the bench. Clicking the card itself still opens the bench, to change the cuts
+- **Starting state:** a new shop with the tour skipped, and two repeat orders from Halden Aero
+  on the board, each for 12 plates with the four holes of 3.1 (the spec puts them on the
+  board through the game's test handle)
+- **Writes data:** No
+- **Automated:** `production.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Look at the two repeat orders on the board.
+   - Expected: each card carries the repeat sign (two arrows in a circle, named "Repeat
+     order"), and under each is the button "Make again on Line 1"
+2. Click "Make again on Line 1" under the first of them.
+   - Expected: a message says "Line 1 is cutting" and "Halden Aero: 12 plates, as last time"
+   - Expected: that order leaves the board, "Cash" shows "$565" ($35 of aluminium bought),
+     and the label over Line 1 shows "0/12"
+
+**Expected**
+
+- Under the other repeat order the button now reads "Every line is busy" and is disabled
 
 ## 4. The shop
 

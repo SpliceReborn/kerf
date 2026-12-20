@@ -87,7 +87,21 @@ svg { flex: none; }
   border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper);
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s, background 0.15s;
 }
-.order-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-color: rgba(31, 33, 37, 0.3); background: var(--paper-raised); }
+.order-card:hover { box-shadow: var(--shadow); border-color: rgba(31, 33, 37, 0.3); background: var(--paper-raised); }
+/* The slot lifts, not the card, so "Make again" under a repeat order rises with it. */
+.board-cards > li { display: flex; flex-direction: column; flex: none; transition: transform 0.15s ease; }
+.board-cards > li:has(.order-card:hover), .board-cards > li:has(.make-again:hover:not(:disabled)) { transform: translateY(-3px); }
+.board-cards .order-card { flex: 1; }
+.board-cards li:has(.make-again) .order-card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.make-again {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 8px; margin-top: -1px;
+  border: 1px solid var(--graphite); border-radius: 0 0 var(--radius) var(--radius); background: var(--graphite); color: var(--paper-raised);
+  font-size: 13px; font-weight: 600; white-space: nowrap; transition: background 0.15s, border-color 0.15s;
+}
+.make-again svg { width: 15px; height: 15px; }
+.make-again:hover:not(:disabled) { background: var(--signal); border-color: var(--signal); }
+.make-again:disabled { background: var(--paper-sunk); color: var(--graphite-soft); border-color: var(--rule); font-weight: 500; }
+.make-again:disabled svg { display: none; }
 .card-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .card-client { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .monogram { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; font-weight: 600; font-size: 13px; letter-spacing: 0.04em; flex: none; }
@@ -95,7 +109,7 @@ svg { flex: none; }
 .badge { margin-left: auto; font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); border: 1px solid currentColor; border-radius: 3px; padding: 1px 5px; }
 .badge.draft { position: absolute; top: 46px; right: 14px; background: #f3f1ec; }
 .card-drawing {
-  display: grid; place-items: center; height: 84px; border: 1px solid var(--rule); border-radius: 3px;
+  display: grid; place-items: center; min-height: 84px; flex: 1; border: 1px solid var(--rule); border-radius: 3px;
   background-color: #f3f1ec;
   background-image: linear-gradient(var(--ink-soft) 1px, transparent 1px), linear-gradient(90deg, var(--ink-soft) 1px, transparent 1px);
   background-size: 10px 10px;
@@ -104,7 +118,9 @@ svg { flex: none; }
 .drawing-centre { fill: none; stroke: var(--ink); stroke-width: 0.8; stroke-dasharray: 7 2 1.5 2; opacity: 0.45; vector-effect: non-scaling-stroke; }
 .card-cells { display: grid; grid-template-columns: 1.2fr 1fr 1fr; border: 1px solid var(--rule); border-radius: 3px; }
 .card-quantity { margin-left: auto; font-family: var(--mono); font-size: 13px; font-weight: 500; }
-.badge + .card-quantity { margin-left: 4px; }
+.repeat-sign { margin-left: auto; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--ink); background: var(--ink-soft); flex: none; }
+.repeat-sign svg { width: 13px; height: 13px; stroke-width: 2; }
+.repeat-sign + .card-quantity { margin-left: 4px; }
 .card-cells .cell { padding: 3px 5px; display: flex; flex-direction: column; min-width: 0; }
 .card-cells .cell + .cell { border-left: 1px solid var(--rule); }
 .card-cells small { font-size: 9px; letter-spacing: 0.08em; }
@@ -218,6 +234,24 @@ svg { flex: none; }
 .toast.level { border-left-color: var(--signal); }
 .toast.leaving { opacity: 0; transform: translateY(-6px); transition: 0.4s ease; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
+/* ---------------------------------------------------------------- While you were away */
+.away {
+  width: min(360px, calc(100vw - 32px)); padding: 20px 22px 22px; border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--paper-raised); color: var(--graphite); box-shadow: var(--shadow);
+}
+.away[open] { display: flex; flex-direction: column; gap: 12px; animation: away-in 0.25s ease; }
+.away::backdrop { background: rgba(31, 33, 37, 0.35); }
+.away h2 { font-size: 22px; font-weight: 600; }
+.away-lead { font-size: 15px; line-height: 1.4; color: var(--graphite-soft); }
+.away-rows { margin: 0; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
+.away-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 12px; }
+.away-row + .away-row { border-top: 1px solid var(--rule); }
+.away-row dt { font-size: 15px; }
+.away-row dd { margin: 0; font-family: var(--mono); font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.away-row dd.good { color: var(--good); }
+.away-row dd.bad { color: var(--bad); }
+@keyframes away-in { from { opacity: 0; transform: translateY(8px); } }
+
 .credit { position: absolute; left: 16px; top: 80px; font-family: var(--mono); font-size: 11px; color: var(--ink); max-width: 330px; line-height: 1.4; opacity: 0.8; }
 
 /* ---------------------------------------------------------------- Intro */
@@ -356,7 +390,7 @@ svg { flex: none; }
   .settings { top: 52px; right: 8px; }
   .board { left: 8px; right: 8px; bottom: 8px; max-width: none; padding: 8px; }
   .order-card { width: 168px; flex: none; }
-  .card-drawing { height: 64px; }
+  .card-drawing { min-height: 64px; }
   .credit { top: 60px; left: 10px; font-size: 9.5px; max-width: 220px; }
   /* Below the credit line, which the messages used to cover. */
   .toasts { top: 104px; }

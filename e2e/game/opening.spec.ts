@@ -41,3 +41,38 @@ test('Coming back finds the shop as it was left', { tag: ['@plan-1.2'] }, async 
   await expect(page.getByLabel(/^Line 1: \d of 8 packed$/)).toBeVisible();
   await expect(page.getByRole('button', { name: /^Order from Halden Aero/ })).toHaveCount(0);
 });
+
+test('After ten minutes away the shop has finished the order and says so', { tag: ['@plan-1.3'] }, async ({ page }) => {
+  await openNewShop(page);
+  await openFirstOrder(page);
+  await drillFourHoles(page);
+  await page.getByRole('button', { name: 'Make 8 on Line 1' }).click();
+  await expect(page.getByLabel('Cash')).toHaveText('$577');
+  const away = page.getByRole('dialog', { name: 'While you were away' });
+  await test.step('Step 1: come back ten minutes later', async () => {
+    // Runs before the game on the next load: the save Kerf writes as it closes is moved ten
+    // minutes into the past.
+    await page.addInitScript(() => {
+      const saved = localStorage.getItem('kerf-save');
+      if (!saved || sessionStorage.getItem('moved-back')) return;
+      const shop = JSON.parse(saved) as { savedAt: number };
+      shop.savedAt -= 10 * 60 * 1000;
+      localStorage.setItem('kerf-save', JSON.stringify(shop));
+      sessionStorage.setItem('moved-back', 'yes');
+    });
+    await page.reload();
+    await waitForFactory(page);
+    await expect(away).toBeVisible();
+    await expect(away.getByText('The shop kept working for 10 minutes.')).toBeVisible();
+    for (const [label, value] of [['Orders delivered', '1'], ['Cash', '+$207'], ['Reputation', '+1']] as const) {
+      await expect(away.locator('.away-row', { hasText: label }).locator('dd')).toHaveText(value);
+    }
+  });
+  await test.step('Step 2: carry on', async () => {
+    await away.getByRole('button', { name: 'Carry on' }).click();
+    await expect(away).toBeHidden();
+  });
+  await expect(page.getByLabel('Cash')).toHaveText('$783');
+  await expect(page.getByText('Idle: pick an order')).toBeVisible();
+  await expect(page.getByText(/Halden Aero paid/)).toHaveCount(0);
+});

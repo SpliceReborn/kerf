@@ -5,7 +5,7 @@ import { createStage } from './render/stage.ts';
 import { buildLibrary } from './render/model-library.ts';
 import { FactoryView } from './render/factory-view.ts';
 import { runSculta, scultaStatistics } from './sculta/client.ts';
-import { advance, newGame, saveVersion, type GameState } from './game/state.ts';
+import { advance, advanceWhileAway, newGame, saveVersion, shortestAwaySeconds, type AwayReport, type GameState } from './game/state.ts';
 import { BenchPanel } from './ui/bench-panel.ts';
 import { FloorInterface, type Speed } from './ui/floor-interface.ts';
 import { element } from './ui/dom.ts';
@@ -30,10 +30,22 @@ function loadGame(): GameState {
 
 function saveGame(state: GameState): void {
   try {
+    state.savedAt = Date.now();
     localStorage.setItem(saveKey, JSON.stringify(state));
   } catch {
     // Private browsing or a full disk: the game keeps running, it just will not resume.
   }
+}
+
+/**
+ * Runs the shop for the time since `leftAt` (clock milliseconds), when that was long enough to
+ * matter. Returns what it did, or null when nothing was delivered: then there is nothing to say.
+ */
+function workedWhileAway(state: GameState, leftAt: number | undefined): AwayReport | null {
+  const awaySeconds = leftAt === undefined ? 0 : (Date.now() - leftAt) / 1000;
+  if (awaySeconds < shortestAwaySeconds) return null;
+  const report = advanceWhileAway(state, awaySeconds);
+  return report.orders > 0 ? report : null;
 }
 
 function intro(): { root: HTMLElement; progress(done: number, total: number): void; finish(text: string): void } {
@@ -82,6 +94,8 @@ export async function startApp(): Promise<void> {
   const buildMilliseconds = scultaStatistics.milliseconds;
   const factory = new FactoryView(stage, library);
   let state = loadGame();
+  // Before the floor is built, so it starts from the shop as it is now and announces nothing old.
+  const awayReport = workedWhileAway(state, state.savedAt);
   factory.frameOwned(state.lines.length, true);
   // While the intro still covers the floor, so the first truck or mill does not stall a frame.
   await stage.prepareShaders();
@@ -98,6 +112,10 @@ export async function startApp(): Promise<void> {
     speedChanged: (value) => (speed = value),
     bought: (purchase) => {
       if (purchase.kind === 'upgrade' && purchase.id.startsWith('line-')) factory.frameOwned(state.lines.length);
+      saveGame(state);
+    },
+    madeAgain: () => {
+      tour.orderStarted();
       saveGame(state);
     },
     shopOpened: () => tour.shopOpened(),
@@ -198,9 +216,28 @@ export async function startApp(): Promise<void> {
   });
   const saveNow = () => saveGame(state);
   window.addEventListener('pagehide', saveNow);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
+  // A hidden tab draws no frames, so the game stands still: on coming back, the shop works
+  // through the time it was hidden, as it does after the page was closed. Not while paused.
+  let hiddenAt: number | undefined;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      saveNow();
+      hiddenAt = Date.now();
+      return;
+    }
+    const report = speed === 0 ? null : workedWhileAway(state, hiddenAt);
+    hiddenAt = undefined;
+    if (!report) return;
+    // The dialog says it all: no burst of old messages and payment sounds.
+    floor.setState(state);
+    floorSounds.forgetWhatItSaw();
+    floor.refresh();
+    floor.showAwayReport(report);
+    saveNow();
+  });
   floor.refresh();
   tour.update();
+  if (awayReport) floor.showAwayReport(awayReport);
   // For the specs: lets a test read the game without reaching into modules.
   (window as unknown as { kerf: unknown }).kerf = {
     state: () => state,

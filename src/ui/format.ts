@@ -28,3 +28,13 @@ export function duration(seconds: number): string {
 export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
+
+/** A length of time in words, to the minute: "45 seconds", "10 minutes", "1 hour 5 minutes". */
+export function longDuration(seconds: number): string {
+  if (seconds < 60) return plural(Math.max(1, Math.round(seconds)), 'second');
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return plural(minutes, 'minute');
+  return rest === 0 ? plural(hours, 'hour') : `${plural(hours, 'hour')} ${plural(rest, 'minute')}`;
+}

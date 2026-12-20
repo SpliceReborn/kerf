@@ -1,6 +1,6 @@
 // Plan: e2e/game/plan.md, section 3
 import { test, expect } from '@playwright/test';
-import { drillFourHoles, openFirstOrder, openNewShop } from './kerf.ts';
+import { addRepeatOrders, drillFourHoles, openFirstOrder, openNewShop, openShopWithoutTour } from './kerf.ts';
 
 test('The line makes, packs and ships the order, and the client pays', { tag: ['@plan-3.1'] }, async ({ page }) => {
   test.setTimeout(120_000);
@@ -24,4 +24,26 @@ test('The line makes, packs and ships the order, and the client pays', { tag: ['
   await expect(page.getByText('On time. +1 reputation')).toBeVisible();
   await expect(page.getByLabel('Cash')).toHaveText('$783');
   await expect(page.getByText('Idle: pick an order')).toBeVisible();
+});
+
+test('A repeat order is made again with one click', { tag: ['@plan-3.2'] }, async ({ page }) => {
+  await openShopWithoutTour(page);
+  await addRepeatOrders(page, 2);
+  const board = page.getByRole('region', { name: 'Orders' });
+  const makeAgain = board.getByRole('button', { name: /^Make again on Line 1/ });
+  await test.step('Step 1: two repeat orders, each with "Make again"', async () => {
+    await expect(board.getByRole('img', { name: 'Repeat order' })).toHaveCount(2);
+    await expect(makeAgain).toHaveCount(2);
+  });
+  await test.step('Step 2: make the first again', async () => {
+    await makeAgain.first().click();
+    await expect(page.getByText('Line 1 is cutting')).toBeVisible();
+    await expect(page.getByText('Halden Aero: 12 plates, as last time')).toBeVisible();
+    await expect(board.getByRole('img', { name: 'Repeat order' })).toHaveCount(1);
+    await expect(page.getByLabel('Cash')).toHaveText('$565');
+    await expect(page.getByLabel('Line 1: 0 of 12 packed')).toBeVisible();
+  });
+  const waiting = board.getByRole('button', { name: /^Every line is busy/ });
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toBeDisabled();
 });
