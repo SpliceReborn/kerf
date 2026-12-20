@@ -450,6 +450,26 @@ test('Guide lines can be switched off, and Alt aims without them', { tag: ['@pla
     await page.keyboard.up('Alt');
   });
   await expect.poll(async () => (await cutsOf(page, 'order-first'))[1]).toEqual({ kind: 'hole', x: 16, y: 19, diameter: 10 });
+
+  // Alt acts at once, without moving the pointer.
+  await aimAtPart(page, -5.3, 18.6);
+  await expect.poll(() => guidesShown(page)).toBe(1);
+  await page.keyboard.down('Alt');
+  await expect.poll(() => guidesShown(page)).toBe(0);
+  await page.keyboard.up('Alt');
+  await expect.poll(() => guidesShown(page)).toBe(1);
+  // So does G, also for an aim made with the arrow keys.
+  await page.mouse.move(2, 2);
+  await page.getByRole('application').focus();
+  // One step away and back: the aim is at the centre of the plate, where two guides cross.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => guidesShown(page)).toBe(2);
+  await page.keyboard.press('g');
+  await expect.poll(() => guidesShown(page)).toBe(0);
+  await page.keyboard.press('g');
+  await expect.poll(() => guidesShown(page)).toBe(2);
+
   // The switch is a way of working: it stays as set for the next order.
   await guides.click();
   await page.getByRole('button', { name: 'Close the bench' }).click();
@@ -475,7 +495,10 @@ test('A ring that does not fit everywhere is cut where it fits, and the hint say
   await page.getByRole('button', { name: 'Drill 6 mm' }).click();
   await clickPart(page, 36, 0);
   await expect.poll(async () => (await cutsOf(page, flangeOrderId)).length).toBe(2);
-  await expect(page.locator('.bench-hint')).toHaveText('2 of 4 copies cut: the others would touch a dashed ring or miss the part');
+  const hint = page.locator('.bench-hint');
+  await expect(hint).toHaveText('2 of 4 copies cut: the others would touch a dashed ring or miss the part');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(hint).not.toHaveText(/copies cut/);
 });
 
 test('A finger shows where the cut will land before it cuts', { tag: ['@plan-2.19'] }, async ({ page, isMobile }) => {
@@ -585,4 +608,68 @@ test('"Move" works under a finger', { tag: ['@plan-2.20'] }, async ({ page, isMo
   await expect.poll(() => guidesShown(page)).toBe(1);
   await finger('touchEnd');
   await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 0, diameter: 10 }]);
+});
+
+test('A pocket placed with one click lands where its outline showed', { tag: ['@plan-2.13'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  await page.evaluate(() => {
+    const shop = (window as unknown as { kerf: { state(): { lines: Array<{ hasMill: boolean }>; coached: string[] } } }).kerf.state();
+    shop.lines[0]!.hasMill = true;
+    shop.coached.push('tip-mill', 'tip-repeat');
+  });
+  await openFlangeOrder(page);
+  await page.getByRole('button', { name: 'Pocket' }).click();
+  await aimAtPart(page, 12.3, 20.5);
+  await expect.poll(() => guidesShown(page)).toBe(1);
+  await clickPart(page, 12.3, 20.5);
+  await expect.poll(async () => (await cutsOf(page, flangeOrderId)).length).toBe(1);
+  const [pocket] = await cutsOf(page, flangeOrderId);
+  // On the line from the centre at 60 degrees, 24 mm out: not the whole millimetres beside it.
+  expect(pocket!.kind).toBe('pocket');
+  expect(pocket!.x).toBeCloseTo(12, 2);
+  expect(pocket!.y).toBeCloseTo(20.785, 2);
+});
+
+test('The arrow keys stop on a guide that lies on a half millimetre', { tag: ['@plan-2.12'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  // A plate from Moro Cycles with two bolt holes 33.5 mm either side of the centre.
+  await page.evaluate(() => {
+    const shop = (window as unknown as { kerf: { state(): { time: number; board: Array<Record<string, unknown>> } } }).kerf.state();
+    shop.board.push({
+      id: 'half-spec',
+      clientIndex: 1,
+      shape: 'plate',
+      blank: {
+        outline: [{ x: -42, y: -20 }, { x: 42, y: -20 }, { x: 42, y: 20 }, { x: -42, y: 20 }],
+        thickness: 6,
+        material: 'aluminium',
+        boltHoles: [{ x: -33.5, y: 0, diameter: 6 }, { x: 33.5, y: 0, diameter: 6 }],
+      },
+      quantity: 8,
+      payPerPart: 20,
+      weightLimit: 50,
+      bonusPerGram: 0.5,
+      minimumWall: 3,
+      allowedSeconds: 300,
+      expiresAt: shop.time + 100000,
+    });
+  });
+  await page.getByRole('button', { name: /^Order from Moro Cycles/ }).click();
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText(/\d g$/);
+  await page.getByRole('button', { name: 'Drill 6 mm' }).click();
+  await page.getByRole('application').focus();
+  // Up 12, then left: 33 presses reach 33 mm, one more stops on the bolt's line at 33.5.
+  for (let step = 0; step < 2; step++) await page.keyboard.press('Shift+ArrowUp');
+  for (let step = 0; step < 2; step++) await page.keyboard.press('ArrowUp');
+  for (let step = 0; step < 6; step++) await page.keyboard.press('Shift+ArrowLeft');
+  for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => guidesShown(page)).toBe(0);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => guidesShown(page)).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => cutsOf(page, 'half-spec')).toEqual([{ kind: 'hole', x: -33.5, y: 12, diameter: 6 }]);
+  // The next press goes on to the whole millimetre: no press is lost.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await cutsOf(page, 'half-spec'))[1]).toEqual({ kind: 'hole', x: -34, y: 12, diameter: 6 });
 });

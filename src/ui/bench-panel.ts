@@ -7,8 +7,8 @@ import { tourIsRunning, type BenchProgress } from './tour.ts';
 import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
-import { blankScript, cutKey, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
-import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, cutCentre, cutMovedTo, type Guide } from '../game/alignment.ts';
+import { blankScript, cutOutline, sameCut, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
+import { aimWithGuides, boltCircleOf, canRepeat, centreOf, cutCentre, cutMovedTo, withCopies, type Guide } from '../game/alignment.ts';
 import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
 import { bounds, containsPoint, type Point } from '../game/shapes.ts';
 import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, secondsToMake, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
@@ -138,13 +138,21 @@ export class BenchPanel {
   /** Said once in the hint line after a cut, until the next change. */
   private note: string | null = null;
   /** Money and time a part of the last measured design, and what the change before it did to them. */
-  private lastFigures: { key: string; cuts: number; earned: number | null; seconds: number } | null = null;
+  private lastFigures: { key: string; design: Cut[]; earned: number | null } | null = null;
   private lastChange: string | null = null;
   private measured: Measured | null = null;
   private evaluating = false;
   private evaluateAgain = false;
   private dragStart: Point | null = null;
-  private lastPointer: Point | null = null;
+  /**
+   * Where the pointer or the arrow keys last aimed, before any guide: the outline is drawn
+   * again from it when a tool, a mirror, "Repeat", "Guides" or the Alt key changes.
+   */
+  private lastAim: { raw: Point; reach: number; withoutGuides: boolean; byKeys: boolean } | null = null;
+  /** What the outline last drawn was drawn for: the same again is not drawn twice. */
+  private ghostDrawn = '';
+  /** Goes up with every change of the cuts, so an outline drawn before it is known to be old. */
+  private cutsVersion = 0;
   private chosenLine: number | null = null;
   /** Fingers on the canvas: a second finger turns the view, so it cancels the cut. */
   private touches = new Set<number>();
@@ -318,8 +326,8 @@ export class BenchPanel {
     canvas.addEventListener('pointerdown', (event) => this.pointerDown(event));
     canvas.addEventListener('pointerup', (event) => this.pointerUp(event));
     canvas.addEventListener('pointerleave', () => {
-      this.lastPointer = null;
-      if (!this.dragStart) this.view.clearGhost();
+      if (!this.lastAim?.byKeys) this.lastAim = null;
+      if (!this.dragStart) this.clearGhost();
     });
     canvas.addEventListener('pointercancel', (event) => {
       this.touches.delete(event.pointerId);
@@ -335,7 +343,7 @@ export class BenchPanel {
     });
     canvas.addEventListener('focus', () => {
       this.keyboardPoint ??= this.order ? this.blankCentre() : null;
-      if (this.keyboardPoint) this.showGhostAt(this.aim(this.keyboardPoint, keyboardReach));
+      if (this.keyboardPoint) this.aimWithKeysAt(this.keyboardPoint);
     });
     canvas.addEventListener('keydown', (event) => this.aimWithKeys(event));
     ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
@@ -354,6 +362,7 @@ export class BenchPanel {
     ui.make!.addEventListener('click', () => this.make());
     ui.drawing!.addEventListener('click', () => void this.showDrawing());
     window.addEventListener('keydown', (event) => this.keyDown(event));
+    window.addEventListener('keyup', (event) => this.altChanged(event, false));
   }
 
   private keyDown(event: KeyboardEvent): void {
@@ -361,11 +370,15 @@ export class BenchPanel {
     // A dialog on top (the client drawing, "While you were away") has the keys: Escape closes
     // it alone, and no tool key changes the design behind it.
     if (document.querySelector('dialog[open]')) return;
+    if (event.key === 'Alt') {
+      this.altChanged(event, true);
+      return;
+    }
     if (event.key === 'Escape') {
       // Escape first puts back a cut picked up with "Move"; pressed again it closes the bench.
       if (this.moving) {
         this.moving = null;
-        this.view.clearGhost();
+        this.clearGhost();
         this.refresh();
         return;
       }
@@ -390,6 +403,34 @@ export class BenchPanel {
     if (button) this.chooseTool(button);
   }
 
+  /** Alt pressed or let go with the pointer over the part: the outline follows at once, guided or not. */
+  private altChanged(event: KeyboardEvent, held: boolean): void {
+    if (event.key !== 'Alt' || !this.isOpen()) return;
+    // Left alone, a browser on Windows or Linux moves the focus to its menu when Alt is let go.
+    event.preventDefault();
+    if (!this.lastAim || this.lastAim.byKeys) return;
+    this.lastAim.withoutGuides = held;
+    this.redrawGhost();
+  }
+
+  private clearGhost(): void {
+    this.ghostDrawn = '';
+    this.view.clearGhost();
+  }
+
+  /** Draws the outline again for the last aim, as the settings now stand. */
+  private redrawGhost(): void {
+    const last = this.lastAim;
+    if (!last || !this.order) return;
+    this.showGhostAt(this.moving ? this.aimWhileMoving(last.raw, last.reach, last.withoutGuides) : this.aim(last.raw, last.reach, last.withoutGuides));
+  }
+
+  /** Aims with the arrow keys' point and shows the outline there. */
+  private aimWithKeysAt(point: Point): void {
+    this.lastAim = { raw: point, reach: keyboardReach, withoutGuides: false, byKeys: true };
+    this.redrawGhost();
+  }
+
   open(order: Order): void {
     this.order = order;
     this.history = [];
@@ -404,6 +445,8 @@ export class BenchPanel {
     this.lastChange = null;
     this.note = null;
     this.moving = null;
+    this.lastAim = null;
+    this.ghostDrawn = '';
     // One copy between each pair of bolts is the pattern a flange asks for.
     this.copies = boltCircleOf(order.blank)?.angles.length ?? fewestCopies;
     this.guides = [];
@@ -451,7 +494,7 @@ export class BenchPanel {
     this.root.hidden = true;
     document.body.classList.remove('bench-open');
     this.view.stop();
-    this.view.clearGhost();
+    this.clearGhost();
     this.hooks.play('bench-closes');
     this.hooks.closed();
   }
@@ -472,7 +515,7 @@ export class BenchPanel {
     this.moving = null;
     // The whole bench, not the tools alone: the hint line depends on the tool.
     this.refresh();
-    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+    this.redrawGhost();
   }
 
   private finishTip(name: TipName): void {
@@ -520,26 +563,31 @@ export class BenchPanel {
     if (axis === 'x') this.mirrorX = !this.mirrorX;
     else this.mirrorY = !this.mirrorY;
     this.refreshTools();
-    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+    this.redrawGhost();
   }
 
   private toggleRepeat(): void {
     this.repeating = !this.repeating;
     if (this.repeating) this.finishTip('repeat');
+    // The count is about to be hidden: the focus goes back to the button that opened it.
+    if (!this.repeating && this.elements.copiesGroup!.contains(document.activeElement)) this.elements.repeat!.focus();
     this.refresh();
-    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+    this.redrawGhost();
   }
 
   private toggleGuides(): void {
     this.guidesOn = !this.guidesOn;
     this.refreshTools();
-    if (this.lastPointer) this.showGhostAt(this.aim(this.lastPointer));
+    this.redrawGhost();
   }
 
   private changeCopies(change: number): void {
     this.copies = Math.min(mostCopies, Math.max(fewestCopies, this.copies + change));
     this.refresh();
-    if (this.lastPointer) this.showGhostAt(this.lastPointer);
+    // A step button that has reached its end is switched off: the focus moves to the other one.
+    const pressed = change < 0 ? this.elements.fewer! : this.elements.more!;
+    if ((pressed as HTMLButtonElement).disabled && document.activeElement === pressed) (change < 0 ? this.elements.more! : this.elements.fewer!).focus();
+    this.redrawGhost();
   }
 
   private refreshTools(): void {
@@ -591,7 +639,8 @@ export class BenchPanel {
 
   /** The aim for a mouse, pen or finger: a finger gets a wider catch, and Alt held aims without guides. */
   private aimOf(event: PointerEvent): Point {
-    return this.aim(this.view.pointerAt(event).point, event.pointerType === 'touch' ? this.touchReach() : pointerReach, event.altKey);
+    this.lastAim = { raw: this.view.pointerAt(event).point, reach: event.pointerType === 'touch' ? this.touchReach() : pointerReach, withoutGuides: event.altKey, byKeys: false };
+    return this.moving ? this.aimWhileMoving(this.lastAim.raw, this.lastAim.reach, this.lastAim.withoutGuides) : this.aim(this.lastAim.raw, this.lastAim.reach, this.lastAim.withoutGuides);
   }
 
   /** How many guides show, for the specs. */
@@ -625,31 +674,7 @@ export class BenchPanel {
 
   /** The cut plus its mirror images and its copies around the centre of the blank's bounding box. */
   private withCopies(cut: Cut): Cut[] {
-    const box = bounds(this.order!.blank.outline);
-    const cx = (box.minX + box.maxX) / 2;
-    const cy = (box.minY + box.maxY) / 2;
-    const flipX = (c: Cut): Cut => {
-      if (c.kind === 'slot') return { ...c, x1: 2 * cx - c.x1, x2: 2 * cx - c.x2 };
-      return { ...c, x: 2 * cx - c.x };
-    };
-    const flipY = (c: Cut): Cut => {
-      if (c.kind === 'slot') return { ...c, y1: 2 * cy - c.y1, y2: 2 * cy - c.y2 };
-      if (c.kind === 'triangle') return { ...c, y: 2 * cy - c.y, flipped: !c.flipped };
-      return { ...c, y: 2 * cy - c.y };
-    };
-    const all = [cut];
-    if (this.mirrorX) all.push(flipX(cut));
-    if (this.mirrorY) all.push(...all.map(flipY));
-    const turned = this.repeating ? all.flatMap((c) => copiesAround(c, centreOf(this.order!.blank), this.copies)) : all;
-    // The cut under the pointer stays first: the ghost's colour and the refusal are about it.
-    all.splice(0, all.length, cut, ...turned.filter((c) => c !== cut));
-    const seen = new Set<string>();
-    return all.filter((c) => {
-      const key = cutKey(c);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    return withCopies(cut, centreOf(this.order!.blank), { mirrorLeftRight: this.mirrorX, mirrorTopBottom: this.mirrorY, around: this.repeating ? this.copies : 1 });
   }
 
   /** Which of these cuts the bench allows: on the part, clear of every bolt hole's ring. */
@@ -666,6 +691,10 @@ export class BenchPanel {
 
   private showGhostAt(point: Point): void {
     if (!this.order) return;
+    // A pointer sends many moves that land on the same millimetre: the same outline is not built again.
+    const drawing = JSON.stringify([point, this.tool, this.mirrorX, this.mirrorY, this.repeating, this.copies, this.guides, this.dragStart, this.moving?.index ?? null, this.cutsVersion]);
+    if (drawing === this.ghostDrawn) return;
+    this.ghostDrawn = drawing;
     if (this.tool.kind === 'erase') {
       this.view.showGhost(this.cutsToErase(point).map((index) => cutOutline(this.cuts[index]!)), false);
       this.view.showAlignment([], point);
@@ -720,7 +749,7 @@ export class BenchPanel {
     this.moving = null;
     const cut = this.cuts[moving.index]!;
     const moved = cutMovedTo(cut, centre);
-    if (cutKey(moved) === cutKey(cut)) return;
+    if (sameCut(moved, cut)) return;
     const copies = this.withCopies(moved);
     const allowed = this.allowed(copies);
     if (!allowed[0]) {
@@ -728,22 +757,16 @@ export class BenchPanel {
       return;
     }
     const rest = this.cuts.filter((_, index) => !moving.lifted.has(index));
-    const existing = new Set(rest.map(cutKey));
-    const fresh = copies.filter((copy, index) => allowed[index] && !existing.has(cutKey(copy)));
+    const fresh = copies.filter((copy, index) => allowed[index] && !rest.some((made) => sameCut(made, copy)));
     this.hooks.play('undo');
     this.setCuts([...rest, ...fresh]);
   }
 
   private pointerMove(event: PointerEvent): void {
     if (!this.order) return;
-    if (this.moving && !this.moving.byKeyboard) {
-      const reach = event.pointerType === 'touch' ? this.touchReach() : pointerReach;
-      this.lastPointer = this.aimWhileMoving(this.view.pointerAt(event).point, reach, event.altKey);
-      this.showGhostAt(this.lastPointer);
-      return;
-    }
-    this.lastPointer = this.aimOf(event);
-    this.showGhostAt(this.lastPointer);
+    // A cut picked up with the keys stays with the keys: the pointer passing over does not carry it off.
+    if (this.moving?.byKeyboard) return;
+    this.showGhostAt(this.aimOf(event));
   }
 
   private pointerDown(event: PointerEvent): void {
@@ -756,7 +779,7 @@ export class BenchPanel {
         this.dragStart = null;
         this.pendingTap = null;
         this.moving = null;
-        this.view.clearGhost();
+        this.clearGhost();
         return;
       }
       this.gestureCancelled = false;
@@ -799,10 +822,8 @@ export class BenchPanel {
     }
     if (!this.order) return;
     if (this.moving && !this.moving.byKeyboard) {
-      const reach = event.pointerType === 'touch' ? this.touchReach() : pointerReach;
-      const centre = this.aimWhileMoving(this.view.pointerAt(event).point, reach, event.altKey);
-      this.putDown(centre);
-      this.view.clearGhost();
+      this.putDown(this.aimOf(event));
+      this.clearGhost();
       return;
     }
     const point = this.aimOf(event);
@@ -812,14 +833,18 @@ export class BenchPanel {
       const cut = this.cutFor(point, null);
       const offThePart = cut !== null && problemsWith(this.order.blank, [cut], this.order.minimumWall)[0]?.reason === 'outside';
       if (!offThePart) this.tapAt(point);
-      this.view.clearGhost();
+      this.clearGhost();
       return;
     }
     if (!this.dragStart) return;
-    const cut = this.cutFor(point, this.dragStart);
+    // A press that hardly moved is a click: the cut goes where its outline showed, at the aim
+    // of the press. (The far corner of a dragged pocket is not held to guides, so `point` is not that aim.)
+    const start = this.dragStart;
+    const pressedAt = this.lastAim!.raw;
+    const dragged = Math.hypot(pressedAt.x - start.x, pressedAt.y - start.y) >= 3;
     this.dragStart = null;
-    this.place(cut);
-    this.showGhostAt(point);
+    this.place(dragged ? this.cutFor(point, start) : this.cutFor(start, null));
+    this.redrawGhost();
   }
 
   private blankCentre(): Point {
@@ -836,23 +861,20 @@ export class BenchPanel {
     if (moves[event.key]) {
       event.preventDefault();
       const [dx, dy] = moves[event.key]!;
-      this.keyboardPoint = { x: point.x + dx, y: point.y + dy };
-      this.showGhostAt(this.moving ? this.aimWhileMoving(this.keyboardPoint, keyboardReach) : this.aim(this.keyboardPoint, keyboardReach));
+      this.keyboardPoint = this.keyStep(point, dx, dy);
+      this.aimWithKeysAt(this.keyboardPoint);
     } else if ((event.key === 'Enter' || event.key === ' ') && this.tool.kind === 'move') {
       // Enter picks the cut under the aim up; the arrow keys move it; Enter puts it down.
       event.preventDefault();
-      if (this.moving) {
-        this.putDown(this.aimWhileMoving(point, keyboardReach));
-        this.showGhostAt(point);
-      } else if (this.pickUp(point, true)) {
-        this.showGhostAt(this.aimWhileMoving(point, keyboardReach));
-      }
+      if (this.moving) this.putDown(this.aimWhileMoving(point, keyboardReach));
+      else this.pickUp(point, true);
+      this.aimWithKeysAt(point);
       this.elements.hint!.textContent = this.moving ? 'Arrow keys move it, Enter puts it down' : 'Drag a cut to move it';
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       this.tapAt(this.aim(point, keyboardReach));
       // Aimed again: the cut just made is itself something to line up with.
-      this.showGhostAt(this.aim(point, keyboardReach));
+      this.aimWithKeysAt(point);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       this.moving = null;
@@ -860,12 +882,27 @@ export class BenchPanel {
     }
   }
 
+  /**
+   * Where one arrow press takes the aim: the next whole millimetre, or a guide that lies
+   * exactly halfway to it, which whole steps alone would jump over (a centre line on a half
+   * millimetre, for one).
+   */
+  private keyStep(from: Point, dx: number, dy: number): Point {
+    const along = (value: number, by: number) => (by === 0 ? value : by > 0 ? Math.floor(value + 1e-6) + by : Math.ceil(value - 1e-6) + by);
+    const next = { x: along(from.x, dx), y: along(from.y, dy) };
+    const onWholeMillimetre = Math.abs((dx !== 0 ? from.x : from.y) % 1) < 1e-6;
+    if (Math.abs(dx) + Math.abs(dy) !== 1 || !onWholeMillimetre || !this.order || !this.guidesOn || this.tool.kind === 'erase') return next;
+    const halfway = { x: (from.x + next.x) / 2, y: (from.y + next.y) / 2 };
+    const held = aimWithGuides(this.order.blank, this.cuts, halfway, 0.01);
+    return held.guides.length > 0 && Math.hypot(held.point.x - halfway.x, held.point.y - halfway.y) < 0.02 ? halfway : next;
+  }
+
   /** The cut under the point and, while a mirror or "Repeat" is on, the copies it would have been made with. */
   private cutsToErase(point: Point): number[] {
     const index = this.cutUnder(point);
     if (index < 0) return [];
-    const copies = new Set(this.withCopies(this.cuts[index]!).map(cutKey));
-    return this.cuts.flatMap((cut, i) => (i === index || copies.has(cutKey(cut)) ? [i] : []));
+    const copies = this.withCopies(this.cuts[index]!);
+    return this.cuts.flatMap((cut, i) => (i === index || copies.some((copy) => sameCut(copy, cut)) ? [i] : []));
   }
 
   private eraseCutAt(point: Point): void {
@@ -884,10 +921,9 @@ export class BenchPanel {
       return;
     }
     // A cut on top of an identical one adds machine time and takes off no weight.
-    const existing = new Set(this.cuts.map(cutKey));
-    const fresh = copies.filter((copy, i) => allowed[i] && !existing.has(cutKey(copy)));
+    const fresh = copies.filter((copy, i) => allowed[i] && !this.cuts.some((made) => sameCut(made, copy)));
     if (fresh.length === 0) return;
-    const refused = allowed.filter((cuts) => !cuts).length;
+    const refused = allowed.filter((fits) => !fits).length;
     if (cut.kind === 'hole') this.hooks.play('drill-cut', { rate: drillPitch(cut.diameter) });
     else {
       this.hooks.play('mill-cut');
@@ -916,6 +952,7 @@ export class BenchPanel {
     this.history.push(this.cuts);
     if (this.history.length > 60) this.history.shift();
     this.note = null;
+    this.cutsVersion += 1;
     // The cuts change under a cut that is picked up: its place in the list no longer holds.
     this.moving = null;
     // A new cut starts a new path: what was undone before it can no longer be redone.
@@ -930,6 +967,8 @@ export class BenchPanel {
     const previous = this.history.pop();
     if (!previous) return;
     this.moving = null;
+    this.note = null;
+    this.cutsVersion += 1;
     this.hooks.play('undo');
     this.undone.push(this.cuts);
     this.cuts = previous;
@@ -1001,6 +1040,8 @@ export class BenchPanel {
   private takeBackRejectedCut(key: string): void {
     if (key !== this.currentKey()) return;
     this.moving = null;
+    this.note = null;
+    this.cutsVersion += 1;
     const previous = this.history.pop();
     this.cuts = previous ?? [];
     this.undone = [];
@@ -1131,12 +1172,14 @@ export class BenchPanel {
     if (measured && this.lastFigures?.key !== measured.key) {
       // What the change just measured did: the trade between money and time, in the player's own figures.
       const before = this.lastFigures;
-      const more = this.cuts.length >= (before?.cuts ?? 0);
+      const more = this.cuts.length >= (before?.design.length ?? 0);
+      // The time of the design before, on the line chosen now: a change of line is not the cut's doing.
+      const secondsBefore = before ? secondsPerPart(tieredTimes(line, stationTimes(order.blank, before.design)), currentBeltSpeed(this.state)) : 0;
       this.lastChange =
-        before && before.earned !== null && earned !== null && before.cuts !== this.cuts.length
-          ? `${more ? 'Last cut' : 'Taken back'}: ${signed(money(earned - before.earned, true))} and ${signed(`${(Math.round((perPart - before.seconds) * 10) / 10 + 0).toFixed(1)} s`)} a part`
+        before && before.earned !== null && earned !== null && before.design.length !== this.cuts.length
+          ? `${more ? 'Last cut' : 'Taken back'}: ${signed(money(earned - before.earned, true))} and ${signed(`${(Math.round((perPart - secondsBefore) * 10) / 10 + 0).toFixed(1)} s`)} a part`
           : null;
-      this.lastFigures = { key: measured.key, cuts: this.cuts.length, earned, seconds: perPart };
+      this.lastFigures = { key: measured.key, design: this.cuts, earned };
     }
     if (weight !== null && !over) {
       const perPartEarned = earned!;

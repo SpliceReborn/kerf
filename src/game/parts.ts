@@ -90,6 +90,24 @@ export function cutKey(cut: Cut): string {
   return JSON.stringify(ordered, (_, value) => (typeof value === 'number' ? Math.round(value * 10) / 10 : value));
 }
 
+/**
+ * Two cuts so nearly the same that making both adds machine time and takes off nothing. By
+ * distance, not by `cutKey`: two copies 0.001 mm apart can round to different keys.
+ */
+export function sameCut(first: Cut, second: Cut): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+  if (first.kind === 'hole' && second.kind === 'hole') return first.diameter === second.diameter && near(first.x, second.x) && near(first.y, second.y);
+  if (first.kind === 'pocket' && second.kind === 'pocket') return first.width === second.width && first.height === second.height && near(first.x, second.x) && near(first.y, second.y);
+  if (first.kind === 'triangle' && second.kind === 'triangle') return first.side === second.side && first.flipped === second.flipped && near(first.x, second.x) && near(first.y, second.y);
+  if (first.kind === 'slot' && second.kind === 'slot') {
+    if (first.width !== second.width) return false;
+    const straight = near(first.x1, second.x1) && near(first.y1, second.y1) && near(first.x2, second.x2) && near(first.y2, second.y2);
+    const turned = near(first.x1, second.x2) && near(first.y1, second.y2) && near(first.x2, second.x1) && near(first.y2, second.y1);
+    return straight || turned;
+  }
+  return false;
+}
+
 export function stationFor(cut: Cut): 'drill' | 'mill' {
   return cut.kind === 'hole' ? 'drill' : 'mill';
 }

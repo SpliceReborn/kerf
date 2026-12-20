@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSculta } from 'sculta-3d';
-import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, cutMovedTo } from './alignment.ts';
+import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround, cutMovedTo, withCopies } from './alignment.ts';
 import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
-import { cutKey, finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
+import { cutKey, finishedPartScript, problemsWith, sameCut, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
 import { firstOrder } from './state.ts';
 import { bounds, circle, containsPoint } from './shapes.ts';
 import { measurePart } from '../sculta/measure.ts';
@@ -143,6 +143,41 @@ test('pockets and triangles repeat only where the turned copy is a cut the mill 
   assert.deepEqual(copiesAround(triangle, { x: 0, y: 0 }, 3).map((copy) => copy.kind === 'triangle' && copy.flipped), [false, false, false]);
 });
 
+test('every copy of a ring finds the whole ring again, wherever the ring was drilled', () => {
+  // Erasing and moving work out a cut's copies from the copy that was clicked. Matching them by
+  // rounded key left one hole behind at 36 of 2,004 places on a flange (found 20 Dec 2026).
+  const settings = { mirrorLeftRight: false, mirrorTopBottom: false, around: 6 };
+  const centre = { x: 0, y: 0 };
+  let checked = 0;
+  for (let x = -40; x <= 40; x++) {
+    for (let y = -40; y <= 40; y++) {
+      if (Math.hypot(x, y) > 40 || Math.hypot(x, y) < 1) continue;
+      const made = withCopies({ kind: 'hole', x, y, diameter: 6 }, centre, settings);
+      for (const clicked of made) {
+        const again = withCopies(clicked, centre, settings);
+        const found = made.filter((cut) => again.some((copy) => sameCut(copy, cut)));
+        assert.equal(found.length, made.length, `ring from (${x}, ${y}), clicked at (${(clicked as { x: number }).x}, ${(clicked as { y: number }).y})`);
+      }
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 4000);
+});
+
+test('on a centre line of a round part the aim is exactly on it, and a mirrored ring is six holes, not eight', () => {
+  const aim = aimWithGuides(flange, [], { x: -25, y: 0.3 }, pointerReach);
+  assert.deepEqual(aim.point, { x: -25, y: 0 });
+  const ring = withCopies({ kind: 'hole', ...aim.point, diameter: 6 }, { x: 0, y: 0 }, { mirrorLeftRight: true, mirrorTopBottom: false, around: 6 });
+  assert.equal(ring.length, 6);
+  // Mirrors alone: four copies off the centre lines, two on one, one at the centre.
+  const both = { mirrorLeftRight: true, mirrorTopBottom: true, around: 1 };
+  assert.equal(withCopies({ kind: 'hole', x: 10, y: 5, diameter: 6 }, { x: 0, y: 0 }, both).length, 4);
+  assert.equal(withCopies({ kind: 'hole', x: 10, y: 0, diameter: 6 }, { x: 0, y: 0 }, both).length, 2);
+  assert.equal(withCopies({ kind: 'hole', x: 0, y: 0, diameter: 6 }, { x: 0, y: 0 }, both).length, 1);
+  // A slot across the centre line is its own mirror image.
+  assert.equal(withCopies({ kind: 'slot', x1: -8, y1: 3, x2: 8, y2: 3, width: 8 }, { x: 0, y: 0 }, { mirrorLeftRight: true, mirrorTopBottom: false, around: 1 }).length, 1);
+});
+
 test('a moved cut keeps its size and, for a slot, its length and direction', () => {
   assert.deepEqual(cutMovedTo({ kind: 'hole', x: -17, y: 5, diameter: 10 }, { x: -17, y: 0 }), { kind: 'hole', x: -17, y: 0, diameter: 10 });
   assert.deepEqual(cutMovedTo({ kind: 'slot', x1: 0, y1: 0, x2: 10, y2: 4, width: 8 }, { x: 15, y: 12 }), { kind: 'slot', x1: 10, y1: 10, x2: 20, y2: 14, width: 8 });
@@ -181,7 +216,7 @@ function guidedDesign(order: Order, random: () => number): Cut[] {
     const allowed = problemsWith(order.blank, copies, order.minimumWall);
     copies.forEach((copy, index) => {
       if (allowed.some((problem) => problem.cutIndex === index)) return;
-      if (!cuts.some((existing) => cutKey(existing) === cutKey(copy))) cuts.push(copy);
+      if (!cuts.some((existing) => sameCut(existing, copy))) cuts.push(copy);
     });
   }
   return cuts;

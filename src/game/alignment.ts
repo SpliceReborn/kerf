@@ -1,7 +1,7 @@
 // Help for neat cuts: guide lines that catch the aim when it lines up with the client's bolt
 // holes, the centre or another cut, and copies of a cut spaced evenly around the centre.
 import { bounds, type Point } from './shapes.ts';
-import type { Blank, Cut } from './parts.ts';
+import { sameCut, type Blank, type Cut } from './parts.ts';
 
 export type Guide =
   | { kind: 'line'; from: Point; to: Point }
@@ -104,14 +104,17 @@ function tracksFor(blank: Blank, cuts: Cut[], pointer: Point): Track[] {
     const circleAt = (radius: number) => add(`r${radius.toFixed(2)}`, { kind: 'circle', centre, radius });
     const rayAt = (angle: number) => {
       const turn = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      // Along a centre line the centre line itself is the guide: a ray worked out from bolt
+      // positions kept to 0.01 mm would lie a hair off it and win.
+      const quarter = turn / (Math.PI / 2);
+      if (Math.abs(quarter - Math.round(quarter)) < 0.002) return;
       add(`a${turn.toFixed(3)}`, { kind: 'line', start: centre, direction: { x: Math.cos(turn), y: Math.sin(turn) }, from: rayStart });
     };
     circleAt(ring.radius);
+    // Evenly from one start, the average of what each bolt says: no bolt's rounding shows.
     const step = (Math.PI * 2) / ring.angles.length;
-    for (const angle of ring.angles) {
-      rayAt(angle);
-      rayAt(angle + step / 2);
-    }
+    const first = ring.angles.reduce((total, angle, index) => total + angle - index * step, 0) / ring.angles.length;
+    for (let index = 0; index < ring.angles.length * 2; index++) rayAt(first + (index * step) / 2);
     for (const point of cutCentres) {
       const radius = distance(point, centre);
       if (radius < 1) continue;
@@ -214,6 +217,33 @@ export function aimWithGuides(blank: Blank, cuts: Cut[], pointer: Point, reach: 
   if (!best && near.length > 0) best = { point: heldTo(near[0]!.track, pointer), away: near[0]!.away, tracks: [near[0]!.track] };
   if (!best) return { point: { x: Math.round(pointer.x) + 0, y: Math.round(pointer.y) + 0 }, guides: [] };
   return { point: { x: tidy(best.point.x), y: tidy(best.point.y) }, guides: best.tracks.map((track) => guideFor(track, blank)) };
+}
+
+export interface CopySettings {
+  mirrorLeftRight: boolean;
+  mirrorTopBottom: boolean;
+  /** How many times the cut is made around the centre; 1 for once. */
+  around: number;
+}
+
+/**
+ * The cut with its mirror images and its copies around the centre, each made once. The cut
+ * itself comes first: the outline's colour and a refusal are about it.
+ */
+export function withCopies(cut: Cut, centre: Point, settings: CopySettings): Cut[] {
+  const leftRight = (c: Cut): Cut => (c.kind === 'slot' ? { ...c, x1: 2 * centre.x - c.x1, x2: 2 * centre.x - c.x2 } : { ...c, x: 2 * centre.x - c.x });
+  const topBottom = (c: Cut): Cut => {
+    if (c.kind === 'slot') return { ...c, y1: 2 * centre.y - c.y1, y2: 2 * centre.y - c.y2 };
+    if (c.kind === 'triangle') return { ...c, y: 2 * centre.y - c.y, flipped: !c.flipped };
+    return { ...c, y: 2 * centre.y - c.y };
+  };
+  const mirrored = [cut];
+  if (settings.mirrorLeftRight) mirrored.push(leftRight(cut));
+  if (settings.mirrorTopBottom) mirrored.push(...mirrored.map(topBottom));
+  const all = settings.around > 1 ? mirrored.flatMap((c) => copiesAround(c, centre, settings.around)) : mirrored;
+  const once: Cut[] = [];
+  for (const copy of all) if (!once.some((made) => sameCut(made, copy))) once.push(copy);
+  return once;
 }
 
 /** A cut can only be repeated where every turned copy is a cut the machines can make. */

@@ -61,7 +61,8 @@ function paperTexture(): THREE.CanvasTexture {
 function outlineObject(polygon: Polygon, height: number, material: THREE.LineBasicMaterial | THREE.LineDashedMaterial): THREE.LineLoop {
   const points = polygon.map((p) => new THREE.Vector3(p.x, height, -p.y));
   const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), material);
-  line.computeLineDistances();
+  // Only a dashed line needs to know how far along it each point lies.
+  if (material instanceof THREE.LineDashedMaterial) line.computeLineDistances();
   line.renderOrder = 10;
   return line;
 }
@@ -80,7 +81,7 @@ export class BenchView {
   private controls: OrbitControls;
   private part = new THREE.Mesh(undefined, stockMaterials.aluminium);
   private edges = new THREE.LineSegments(undefined, partEdgeMaterial);
-  private guides = new THREE.Group();
+  private boltRings = new THREE.Group();
   private ghost = new THREE.Group();
   private alignment = new THREE.Group();
   private marker = new THREE.Group();
@@ -126,7 +127,7 @@ export class BenchView {
     this.part.castShadow = true;
     this.part.receiveShadow = true;
     this.part.add(this.edges);
-    this.scene.add(this.part, this.guides, this.alignment, this.ghost, this.marker);
+    this.scene.add(this.part, this.boltRings, this.alignment, this.ghost, this.marker);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     // Pointer drags belong to the tools; the camera turns with the right button or two fingers.
@@ -155,9 +156,9 @@ export class BenchView {
   showBlank(blank: Blank, minimumWall: number): void {
     this.thickness = blank.thickness;
     this.setMaterial(blank.material);
-    clearGroup(this.guides);
+    clearGroup(this.boltRings);
     for (const hole of blank.boltHoles) {
-      this.guides.add(outlineObject(circle({ x: hole.x, y: hole.y }, hole.diameter / 2 + minimumWall, 48), blank.thickness + 0.05, boltRingMaterial));
+      this.boltRings.add(outlineObject(circle({ x: hole.x, y: hole.y }, hole.diameter / 2 + minimumWall, 48), blank.thickness + 0.05, boltRingMaterial));
     }
     const box = bounds(blank.outline);
     const size = Math.max(box.maxX - box.minX, (box.maxY - box.minY) * 1.4);
@@ -191,8 +192,8 @@ export class BenchView {
   showGhost(outlines: Polygon[], allowed: boolean | boolean[]): void {
     clearGroup(this.ghost);
     outlines.forEach((outline, index) => {
-      const cuts = typeof allowed === 'boolean' ? allowed : allowed[index];
-      this.ghost.add(outlineObject(outline, this.thickness + 0.1, cuts ? ghostMaterials.allowed : ghostMaterials.refused));
+      const fits = typeof allowed === 'boolean' ? allowed : allowed[index];
+      this.ghost.add(outlineObject(outline, this.thickness + 0.1, fits ? ghostMaterials.allowed : ghostMaterials.refused));
     });
   }
 
@@ -208,7 +209,6 @@ export class BenchView {
     const height = this.thickness + 0.08;
     const line = (from: Point, to: Point, material: THREE.LineBasicMaterial | THREE.LineDashedMaterial) => {
       const object = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(from.x, height, -from.y), new THREE.Vector3(to.x, height, -to.y)]), material);
-      object.computeLineDistances();
       object.renderOrder = 9;
       this.alignment.add(object);
     };

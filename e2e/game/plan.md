@@ -464,6 +464,9 @@ The specs in this folder automate them.
 - Two guides show, crossing at the centre of the plate
 - Away from the guides nothing changed: a click 5.3 mm right and 7.4 mm above centre cuts at
   5 mm and 7 mm, and no guide shows
+- With the arrow keys, which step whole millimetres: a guide that lies exactly on a half
+  millimetre (a bolt hole 33.5 mm from the centre, for one) is a stop of its own between the
+  two whole millimetres either side, so it can be reached and no press is lost
 
 ### 2.18 Guide lines can be switched off, and Alt aims without them
 
@@ -491,6 +494,8 @@ The specs in this folder automate them.
 
 - "Guide lines" is pressed again (G switches it), and the hole made with Alt held is cut at
   16 mm right and 19 mm above centre by whole millimetres alone: no guide showed
+- Alt and G act at once, without moving the pointer: a guide that shows goes when Alt is
+  pressed and comes back when it is let go. The same for an aim made with the arrow keys and G
 - Closing the bench and opening another order keeps the switch as it was set
 
 ### 2.13 On a round part the guides find the spot halfway between two bolts
@@ -519,6 +524,8 @@ The specs in this folder automate them.
 
 - The hole is cut on the bolt circle, 36 mm from the centre, at 60 degrees: exactly halfway
   between the bolts at 30 and 90 degrees
+- A pocket placed with one click (no drag) lands where its outline showed: clicked 12.3 mm
+  right and 20.5 mm above centre it sits on the same line from the centre, 24 mm out
 
 ### 2.14 "Repeat" drills one hole as an even ring around the centre
 
@@ -564,7 +571,8 @@ The specs in this folder automate them.
   6 times: this one is cut once"
 - "Fewer copies" is disabled at "×2" and "More copies" at "×12"
 - When some copies cannot be cut, the others are, and the hint says for example "4 of 6
-  copies cut: the others would touch a dashed ring or miss the part"
+  copies cut: the others would touch a dashed ring or miss the part". "Undo" takes the cut
+  and the sentence away
 
 ### 2.15 The bench says why the client wants the part lighter, and where cuts may go
 

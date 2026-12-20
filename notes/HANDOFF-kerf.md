@@ -24,6 +24,9 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   6. "Guides" switches the guide lines off and on (key G; Alt held aims without them).
   7. On a touch screen a finger shows where the cut will land, can slide, and cuts on lifting.
   8. "Move" (key D) picks a cut up and puts it down elsewhere, with the guides at work.
+- **A second reader went through this bench code** and found seven faults (one of them:
+  erasing a ring could leave one hole behind). All are fixed, each with a test or spec
+  (`kerf-notes`, same section).
 - **Checks on this state:** named in the message of the newest commit.
 
 **What Darren decided on 20 Dec 2026** (asked one by one)

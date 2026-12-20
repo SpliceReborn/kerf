@@ -133,7 +133,7 @@ he wanted help lining holes up with the client's bolt holes.
   cuts where it lifts. Before, a tap cut at once and a slide of 3 mm cancelled it. Lifting
   off the part cancels without a refusal. The spec sends real touch events.
 - **Cuts are no longer always on whole millimetres.** Guide positions are kept to 0.001 mm.
-  `cutKey` still rounds to 0.1 mm, so two cuts closer than that count as the same cut.
+  Two cuts nearer than 0.05 mm count as the same cut (`sameCut`); `cutKey` is only used by tests now.
   `alignment.test.ts` cuts 210 guided, mirrored and repeated designs with the real engine in
   strict mode, and a hole 0.18 mm from another.
 - **"Repeat"** (plan 2.14): each cut is made N times, evenly around the centre of the blank's
@@ -153,6 +153,29 @@ he wanted help lining holes up with the client's bolt holes.
   The guides work while it moves (the cut itself and its copies give none). A move is one
   step for "Undo". While a mirror or "Repeat" is on, the copies move too. The two "Mirror"
   buttons now read "Mirror ↔" and "Mirror ↕".
+- **A second reader went through the bench code of this session** and found seven faults,
+  all fixed, each with a test or spec now:
+  1. Erasing one hole of a ring left another behind at 36 of 2,004 places on a flange: copies
+     were matched by `cutKey`, and two copies 0.001 mm apart can round to different keys.
+     Copies are matched by distance now (`sameCut` in `parts.ts`, under 0.05 mm), and the
+     copies themselves are worked out in one place (`withCopies` in `alignment.ts`).
+  2. A line from the centre that should lie on a centre line lay 0.001 mm off it (bolt
+     positions are kept to 0.01 mm) and won; a mirrored ring there came out as eight holes,
+     two pairs 0.002 mm apart. Such lines are left to the centre lines now, and the others
+     are spaced evenly from one start.
+  3. A pocket placed with one click landed on whole millimetres, not where its outline showed.
+  4. After G, R, the count, X, V, a tool key or Alt, the outline was drawn again from the
+     aimed point, not the pointer's, or not at all for an aim made with the arrow keys. The
+     bench now keeps the last aim as the pointer or keys gave it (`lastAim`) and has one way
+     to draw the outline again.
+  5. "Last cut: ... s a part" took in a change of line.
+  6. "N of M copies cut" stayed after Undo.
+  7. The arrow keys could not reach a guide on a half millimetre. Such a guide is a stop of
+     its own between the two whole millimetres now (`keyStep`).
+  Also from that reading: the focus no longer gets lost when a count button switches itself
+  off or "Repeat" hides the count; Alt no longer moves the focus to the browser's menu on
+  Windows and Linux (not checked on those systems); the outline is not built again for a
+  pointer move that lands on the same aim.
 - **Erasing takes copies along** while a mirror or "Repeat" is on: the cuts erased are those
   the cut under the pointer would have been made with under the current settings.
 - **The hint line says what the last cut did** (plan 2.16): "Last cut: +$1.15 and +0.6 s a
