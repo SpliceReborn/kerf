@@ -39,8 +39,8 @@ session may still be going: `git log` shows anything newer than this page.
   lost its background for five commits (a shared class name, `8fa4a4d`); the first wall rule
   dropped walls between cuts through the edge (`d0a51eb`) and along long pockets (`0f50328`);
   the mill tip lay over the part and took its clicks (`7fc2148`, found by the bot).
-- **A second reader went through the session's code** and found six more, fixed in the last
-  code commit: the time reckoned for an order ran 5 to 45 seconds short (so "in time" could
+- **A second reader went through the session's code** and found six more, fixed in
+  `9307adc`: the time reckoned for an order ran 5 to 45 seconds short (so "in time" could
   be late; the formula is older than this session, its use for lateness is new); the foreman
   could take the order open on the bench; bench keys worked behind the "While you were away"
   dialog; a tab closed while hidden lost its hidden time; Space on "Keys" paused the shop;
@@ -64,7 +64,12 @@ session may still be going: `git log` shows anything newer than this page.
 - A repeat order now gets time in proportion to its four extra parts (it kept the first
   order's time). The foreman never starts an order that would be late. `0f50328`.
 - The bench's "All 8 ready in ..." and "a minute" figures are a little lower than before:
-  the time behind them is now the line's real time (last code commit).
+  the time behind them is now the line's real time. `9307adc`.
+- Time away never takes an order the player has drawn cuts for (it used to expire with its
+  cuts while Kerf was closed), and the foreman leaves drafted orders alone. Orders without
+  cuts still come and go. The commit after `2271fe3`.
+- Space on a speed button pauses only on the speed already chosen; on the others it presses
+  the button, so a keyboard player can still choose a speed. Same commit.
 - New plan scenarios, all `Reviewed: no`: 1.3, 1.4, 1.5, 1.6, 1.7, 2.7, 2.8, 2.9, 3.2, 3.3,
   3.4, 4.3, 4.4, 5.9, 6.11, 7.1, 7.2, 7.3, 8.1, 8.2. Changed: 2.1, 2.3, 5.8 (wall figures),
   6.7. That is 20 new scenarios for you to read: the review in step 3 below has grown.

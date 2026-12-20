@@ -258,6 +258,13 @@ test('the time reckoned for an order is never under the line’s real time, and 
         state.cash = 1e6;
         state.board = [order];
         state.lines[0]!.drillTier = drillTier;
+        // Every other order is milled too, on a slow or a fast mill: the mill is then often the
+        // slowest station. Only the times matter here, not where the cuts fall.
+        if (seed % 2 === 0) {
+          state.lines[0]!.hasMill = true;
+          state.lines[0]!.millTier = seed % 4 === 0 ? 3 : 1;
+          cuts.push({ kind: 'pocket', x: 0, y: 0, width: 16 + seed, height: 10 }, { kind: 'slot', x1: -10, y1: 8, x2: 10, y2: 8, width: 8 });
+        }
         const reckoned = secondsToMake(state, state.lines[0]!, order, cuts);
         assert.deepEqual(startJob(state, order.id, 0, cuts, order.weightLimit), { ok: true });
         const job = state.lines[0]!.job!;
@@ -280,6 +287,28 @@ test('the foreman leaves the order that is open on the bench', () => {
   assert.equal(jobOnLineOne(), null);
   advance(state, 0.1);
   assert.equal(jobOnLineOne()?.order.id, 'repeat-test', 'started once the bench is closed');
+});
+
+test('an order the player has drawn cuts for is still there, with its cuts, after an hour away', () => {
+  const state = newGame();
+  advance(state, 60);
+  const [drafted, plain] = state.board.filter((o) => o.id !== 'order-first');
+  assert.ok(drafted && plain, 'two generated orders on the board');
+  state.drafts[drafted.id] = fourHoles;
+  advanceWhileAway(state, 3600);
+  assert.ok(state.board.includes(drafted), 'the drafted order stayed');
+  assert.deepEqual(state.drafts[drafted.id], fourHoles);
+  assert.ok(drafted.expiresAt - state.time >= heldOrderSeconds - 1e-6, 'a minute left on the return');
+  assert.ok(!state.board.includes(plain), 'an order without cuts went as usual');
+});
+
+test('the foreman leaves a repeat order the player has started to change', () => {
+  const state = shopWithRepeatOrder();
+  state.owned.push('foreman');
+  state.drafts['repeat-test'] = [fourHoles[0]!];
+  advance(state, 5);
+  assert.ok(state.board.some((o) => o.id === 'repeat-test'));
+  assert.equal(state.lines[0]!.job, null);
 });
 
 test('a repeat order is given time in proportion to its extra parts', () => {

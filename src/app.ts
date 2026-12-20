@@ -178,16 +178,23 @@ export async function startApp(): Promise<void> {
       return;
     }
     if (event.key !== ' ' || !(event.target instanceof Element)) return;
-    // On a button, a switch or the volume slider, Space keeps its usual meaning. The speed
-    // buttons are the exception: after clicking one, Space is still expected to pause.
-    if (event.target.closest('button, input, select, textarea, a, summary') && !floor.speeds.contains(event.target)) return;
+    // On a button, a switch or the volume slider, Space keeps its usual meaning. The one
+    // exception is the speed button already chosen, where the focus rests after a click:
+    // pressing it again would do nothing, and the player expects a pause.
+    const control = event.target.closest('button, input, select, textarea, a, summary');
+    const chosenSpeed = control !== null && floor.speeds.contains(control) && control.getAttribute('aria-checked') === 'true';
+    if (control && !chosenSpeed) return;
     event.preventDefault();
+    spaceTakenOn = control;
     floor.togglePause();
   });
-  // A button is pressed by Space on key-up in some browsers: on a speed button that press would
-  // choose its own speed again and undo the pause.
+  // Some browsers press a button on Space's key-up: on that speed button the press would
+  // choose its speed again and undo the pause.
+  let spaceTakenOn: Element | null = null;
   window.addEventListener('keyup', (event) => {
-    if (event.key === ' ' && event.target instanceof Element && floor.speeds.contains(event.target) && !bench.isOpen()) event.preventDefault();
+    if (event.key !== ' ') return;
+    if (spaceTakenOn !== null && event.target instanceof Element && spaceTakenOn.contains(event.target)) event.preventDefault();
+    spaceTakenOn = null;
   });
   const bench = new BenchPanel(state, factory.store, {
     started: (lineIndex) => {

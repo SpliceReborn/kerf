@@ -11,6 +11,16 @@ test('captures repeat orders and the return after time away', async ({ page }, t
   const board = page.getByRole('region', { name: 'Orders' });
   await expect(board.getByRole('button', { name: /^Make again on Line 1/ })).toHaveCount(2);
   await shot('repeat-orders');
+  // The second repeat order is due 20 seconds after it starts: its button warns.
+  await page.evaluate(() => {
+    const shop = (window as unknown as { kerf: { state(): { board: Array<{ id: string; allowedSeconds: number }> } } }).kerf.state();
+    shop.board.find((order) => order.id === 'repeat-spec-1')!.allowedSeconds = 20;
+  });
+  const late = board.getByRole('button', { name: /^Late on Line 1/ });
+  await expect(late).toBeVisible();
+  // On a phone the third card is off to the right of the board.
+  await late.scrollIntoViewIfNeeded();
+  await shot('repeat-orders-late');
   await board.getByRole('button', { name: /^Make again on Line 1/ }).first().click();
   await expect(board.getByRole('button', { name: /^Every line is busy/ })).toBeVisible();
   await shot('repeat-orders-line-busy');

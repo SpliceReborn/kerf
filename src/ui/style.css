@@ -113,6 +113,8 @@ svg { flex: none; }
 .make-again:disabled { background: var(--paper-sunk); color: var(--graphite-soft); border-color: var(--rule); font-weight: 500; }
 .make-again:disabled svg { display: none; }
 .make-again.late { background: var(--paper-raised); color: var(--bad); border-color: var(--bad); }
+/* The warning is the longest wording: without the sign it fits a phone's narrower card. */
+.make-again.late svg { display: none; }
 .make-again.late:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
 .card-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .card-client { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -472,6 +474,7 @@ svg { flex: none; }
   .buy-label-3d { padding: 4px 8px; }
   .line-label .monogram.small { width: 20px; height: 20px; font-size: 9px; }
   .order-card { width: 168px; flex: none; }
+  .make-again { font-size: 12px; padding: 7px 4px; }
   .reset-view { position: absolute; right: 0; bottom: calc(100% + 8px); }
   /* The tour card sits above the board on a phone: the two would overlap. */
   .floor:has(.tour[data-dock='board']:not([hidden])) .reset-view { display: none; }

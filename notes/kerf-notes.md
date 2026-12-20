@@ -82,7 +82,11 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   whole trip plus one turn of the slowest station for each part after it, and a test holds it
   between the line's real time and six seconds over. The bench's figures for "ready in" and
   "a minute" are a little less rosy than before.
-- **The foreman leaves the order on the bench alone**, as the board does (`heldOrderId`).
+- **The foreman leaves the order on the bench alone**, as the board does (`heldOrderId`), and
+  any order with a draft.
+- **Time away keeps drafted orders.** `advanceWhileAway` holds every order that had cuts drawn
+  when the player left (`HeldOrders`): order and cuts are there on the return, with a minute
+  to spare. During play a drafted order still leaves the board when its time is up, as before.
 - **A tab closed while hidden** keeps the time since it was hidden: the save made on closing
   carries the time of hiding, not of closing.
 - **Two more parts.** Levers (a large end with a bore, a small end with a pin hole) from

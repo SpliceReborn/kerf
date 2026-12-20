@@ -86,6 +86,15 @@ The specs in this folder automate them.
 - The dialog closes, "Cash" shows "$783", and the label over Line 1 says "Idle: pick an order"
 - No message about the payment drops in: the dialog has already said it
 
+**What time away never takes** (KAI's decision, 20 Dec 2026; proved in
+`src/game/state.test.ts`)
+
+- An order on the board that the player has drawn cuts for (its card says "Draft") stays on
+  the board through the time away, with its cuts, and for at least a minute after the
+  return. Before, a player who drew a part and closed Kerf over lunch found order and cuts
+  gone. Orders without cuts still come and go
+- The foreman never starts an order that carries a draft: the player was changing it
+
 **Other words the dialog can show** (the figures behind them are proved in
 `src/game/state.test.ts`)
 
@@ -1060,8 +1069,10 @@ shop keeps them.
 ### 7.1 Space pauses the shop and starts it again at the speed it had
 
 - **Source:** KAI's decision, 20 Dec 2026: Space pauses a video, and players reach for it.
-  On the speed buttons it pauses too; on any other button, a switch or the volume slider it
-  keeps its usual meaning; on the bench it does nothing
+  On the speed button that is already chosen it pauses too (the focus rests there after a
+  click). On any other button it keeps its usual meaning, so a keyboard player can still
+  choose a speed with Tab and Space; the same for a switch and the volume slider. On the
+  bench it does nothing
 - **Starting state:** a new shop with the tour skipped
 - **Writes data:** No
 - **Automated:** `keys.spec.ts`
@@ -1074,10 +1085,12 @@ shop keeps them.
 2. Press Space again.
    - Expected: "Four times speed" is the chosen speed again
 3. Click an empty part of the floor, then press Space twice.
+   - Expected: "Pause" is chosen after the first press and "Four times speed" after the second
+4. Move the focus to "Double speed" (not the chosen speed) and press Space.
 
 **Expected**
 
-- "Pause" is chosen after the first press and "Four times speed" after the second
+- "Double speed" is the chosen speed: there Space presses the button, as on any button
 
 ### 7.2 "Reset view" appears once the camera is moved, and puts the shop back in view
 

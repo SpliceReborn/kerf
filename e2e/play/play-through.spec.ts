@@ -71,10 +71,11 @@ test('a bot plays for a few minutes without a fault', async ({ page }) => {
   await page.evaluate(() => {
     const state = (window as unknown as { kerf: { state(): GameState } }).kerf.state();
     state.reputation = 26;
-    state.cash = 60000;
+    // Enough for everything in the shop, the foreman and Line 4 included.
+    state.cash = 150000;
   });
   const bought: string[] = [];
-  for (let purchase = 0; purchase < 30; purchase++) {
+  for (let purchase = 0; purchase < 40; purchase++) {
     const item = await buySomething(page);
     if (!item) break;
     bought.push(item);

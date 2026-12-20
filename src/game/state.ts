@@ -469,9 +469,15 @@ function finishJob(state: GameState, line: Line): void {
 /** An order open on the bench keeps at least this long on the board, so it cannot vanish mid-design. */
 export const heldOrderSeconds = 60;
 
-function refillBoard(state: GameState, heldOrderId: string | null): void {
-  if (heldOrderId !== null) {
-    const held = state.board.find((order) => order.id === heldOrderId);
+/**
+ * Orders that stay on the board whatever their time: the one open on the bench, and during
+ * time away every order the player has drawn cuts for.
+ */
+export type HeldOrders = readonly string[];
+
+function refillBoard(state: GameState, heldOrders: HeldOrders): void {
+  for (const id of heldOrders) {
+    const held = state.board.find((order) => order.id === id);
     if (held && held.expiresAt - state.time < heldOrderSeconds) held.expiresAt = state.time + heldOrderSeconds;
   }
   // Checked 20 times a game second: most steps find nothing to do, and make no new lists.
@@ -503,11 +509,13 @@ function refillBoard(state: GameState, heldOrderId: string | null): void {
 
 /**
  * The foreman starts waiting repeat orders on idle lines that can run them. Not the order open
- * on the bench: the player is changing its cuts, and would find it gone.
+ * on the bench, nor one with a draft: the player is changing its cuts, and would find it gone
+ * or made with the old ones.
  */
-function foremanStartsRepeats(state: GameState, heldOrderId: string | null): void {
+function foremanStartsRepeats(state: GameState, heldOrders: HeldOrders): void {
   if (!owns(state, 'foreman') || !state.board.some((order) => order.repeatCuts)) return;
-  for (const order of state.board.filter((o) => o.repeatCuts && o.id !== heldOrderId)) {
+  const playersOwn = (order: Order) => heldOrders.includes(order.id) || (state.drafts[order.id]?.length ?? 0) > 0;
+  for (const order of state.board.filter((o) => o.repeatCuts && !playersOwn(o))) {
     // Never an order that would be late: that costs reputation, and the foreman works unseen.
     const check = lineForRepeat(state, order);
     if (!check.ok || check.late) continue;
@@ -520,15 +528,16 @@ function foremanStartsRepeats(state: GameState, heldOrderId: string | null): voi
  * Advances the game by `seconds`, in small steps so fast-forward keeps the same rules.
  * `heldOrderId` is the order open on the bench, if any: it stays on the board meanwhile.
  */
-export function advance(state: GameState, seconds: number, heldOrderId: string | null = null): void {
+export function advance(state: GameState, seconds: number, heldOrderId: string | null = null, alsoHeld: HeldOrders = []): void {
+  const heldOrders = heldOrderId === null ? alsoHeld : [heldOrderId, ...alsoHeld];
   let remaining = seconds;
   while (remaining > 0) {
     const step = Math.min(remaining, 0.05);
     remaining -= step;
     state.time += step;
     for (const line of state.lines) stepLine(state, line, step);
-    refillBoard(state, heldOrderId);
-    foremanStartsRepeats(state, heldOrderId);
+    refillBoard(state, heldOrders);
+    foremanStartsRepeats(state, heldOrders);
   }
 }
 
@@ -570,10 +579,12 @@ export function advanceWhileAway(state: GameState, awaySeconds: number, heldOrde
   const before = { cash: state.cash, reputation: state.reputation, level: level(state) };
   let orders = 0;
   let late = 0;
+  // What the player had drawn cuts for when leaving is still there on the return: order and cuts.
+  const drafted = Object.keys(state.drafts).filter((id) => state.drafts[id]!.length > 0);
   // In half minutes: `deliveries` keeps only the last 20, and no half minute brings that many.
   for (let remaining = seconds; remaining > 0; remaining -= 30) {
     const completed = state.completedOrders;
-    advance(state, Math.min(remaining, 30), heldOrderId);
+    advance(state, Math.min(remaining, 30), heldOrderId, drafted);
     const fresh = state.completedOrders - completed;
     if (fresh === 0) continue;
     orders += fresh;

@@ -24,8 +24,13 @@ test('Space pauses the shop and starts it again at the speed it had', { tag: ['@
     await page.keyboard.press('Space');
     await expect(paused).toBeChecked();
     await page.keyboard.press('Space');
+    await expect(fourTimes).toBeChecked();
   });
-  await expect(fourTimes).toBeChecked();
+  await test.step('Step 4: Space on a speed that is not chosen presses it', async () => {
+    await page.getByRole('radio', { name: 'Double speed' }).focus();
+    await page.keyboard.press('Space');
+  });
+  await expect(page.getByRole('radio', { name: 'Double speed' })).toBeChecked();
 });
 
 test('"Reset view" appears once the camera is moved, and puts the shop back in view', { tag: ['@plan-7.2'] }, async ({ page }) => {
