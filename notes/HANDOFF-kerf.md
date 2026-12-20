@@ -10,7 +10,7 @@ expand/refine the game as you see fit. You own the codebase." The session went o
 **State**
 - Branch `main`. Pushed up to `49a006e` (Darren said yes on 20 Dec 2026). Everything after it
   is unpushed: ask again before pushing.
-- **Built after Darren played** (plan 2.12 to 2.17, detail in `notes/kerf-notes.md`, "Added on
+- **Built after Darren played** (plan 2.12 to 2.19, detail in `notes/kerf-notes.md`, "Added on
   20 Dec 2026, after Darren played it"):
   1. Guide lines on the bench: a cut is caught when it lines up with a bolt hole, the centre
      or another cut; on round parts also the bolt circle and halfway between two bolts.
@@ -21,6 +21,8 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   4. The hint line says what the last cut earned and cost: "Last cut: +$1.15 and +0.6 s a
      part".
   5. A one-time note on the first round part points at "Repeat".
+  6. "Guides" switches the guide lines off and on (key G; Alt held aims without them).
+  7. On a touch screen a finger shows where the cut will land, can slide, and cuts on lifting.
 - **Checks on this state:** named in the message of the newest commit.
 
 **What Darren decided on 20 Dec 2026** (asked one by one)
@@ -36,8 +38,16 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   alternatives. They are made; the choice is still his (next steps, 1).
 
 **Decided for you while you were out the second time** (each can be undone by reverting)
-- Guide lines catch within 0.8 mm (arrow keys: 0.5 mm). Cuts can now sit off whole
-  millimetres, to 0.001 mm.
+- Guide lines catch within 0.8 mm (arrow keys: under 0.5 mm; a finger: 7 pixels). Cuts can
+  now sit off whole millimetres, to 0.001 mm. Only the centre, the bolt holes and the three
+  cuts nearest the pointer give guides: with every cut a guide, a part full of holes caught
+  the aim nearly everywhere (73% of a flange with a dozen holes; now 32%).
+- Guides are on at first and can be switched off. With them on, holes packed as closely as
+  the walls allow can be pulled 0.8 mm out of place: the proof that every order can be met is
+  for whole millimetres (guides off). `kerf-notes` has the measurement.
+- A finger now cuts where it lifts, not where it first touched, and a slide no longer cancels
+  the cut (lifting off the part does).
+- Guides are green and unbroken, so they are not taken for the dashed rings.
 - "Repeat" starts at the number of bolts on a round part, else at 2. Pockets repeat 2 or 4
   times, triangles 2, 3 or 6: other counts cut once, and the hint says so.
 - On a phone the "Sculta 31.0 ms" line moved to just above the cutting tools, and the brief
@@ -46,7 +56,7 @@ expand/refine the game as you see fit. You own the codebase." The session went o
   yours to reword.
 - The words of the hint line were on screen without being in the plan; they are listed now
   (2.16), unchanged except the new "Last cut" line.
-- New plan scenarios, all `Reviewed: no`: 2.12 to 2.17. With the 22 of the morning that is 28
+- New plan scenarios, all `Reviewed: no`: 2.12 to 2.19. With the 22 of the morning that is 30
   for you to read.
 
 **Not deployed**
@@ -78,7 +88,8 @@ expand/refine the game as you see fit. You own the codebase." The session went o
 **Ideas not built**
 - A tool to move a cut that is already made (today: erase and cut again).
 - Both "Mirror" buttons carry the same word; only the sign differs.
-- Guide lines catch within a fixed 0.8 mm; on a small phone that is under 4 pixels.
+- With "Repeat" on at a phone 360 px wide, the editing tools are wider than the screen and
+  scroll sideways ("Clear" is off screen until scrolled).
 
 **Pacing, measured in the morning**
 - `src/game/pacing.test.ts`: level 2 at 5 game minutes, Line 2 at 16, level 5 at 43, level 7

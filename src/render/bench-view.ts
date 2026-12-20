@@ -17,8 +17,8 @@ const ghostMaterials = {
   allowed: new THREE.LineBasicMaterial({ color: inkColour, depthTest: false, transparent: true }),
   refused: new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true }),
 };
-// Long dashes, as a drawing's centre lines: told apart from the short dashes of the bolt rings.
-const alignmentMaterial = new THREE.LineDashedMaterial({ color: inkColour, dashSize: 3.2, gapSize: 1.3, transparent: true, opacity: 0.85, depthTest: false });
+// Green and unbroken: a dashed ink line would read as one more keep-out ring around a bolt hole.
+const alignmentMaterial = new THREE.LineBasicMaterial({ color: new THREE.Color('#1d7f55'), transparent: true, opacity: 0.9, depthTest: false });
 const thinWallLineMaterial = new THREE.LineBasicMaterial({ color: warningColour, depthTest: false, transparent: true });
 const thinWallDotMaterial = new THREE.MeshBasicMaterial({ color: warningColour, depthTest: false });
 const thinWallDot = new THREE.CircleGeometry(0.7, 16);
@@ -187,11 +187,13 @@ export class BenchView {
     return this.part.geometry.attributes.position ? this.part.geometry : null;
   }
 
-  /** The tool's outline under the pointer: ink when it can cut there, red when it cannot. */
-  showGhost(outlines: Polygon[], allowed: boolean): void {
+  /** The tool's outline under the pointer, and each copy of it: ink where it can cut, red where it cannot. */
+  showGhost(outlines: Polygon[], allowed: boolean | boolean[]): void {
     clearGroup(this.ghost);
-    const material = allowed ? ghostMaterials.allowed : ghostMaterials.refused;
-    for (const outline of outlines) this.ghost.add(outlineObject(outline, this.thickness + 0.1, material));
+    outlines.forEach((outline, index) => {
+      const cuts = typeof allowed === 'boolean' ? allowed : allowed[index];
+      this.ghost.add(outlineObject(outline, this.thickness + 0.1, cuts ? ghostMaterials.allowed : ghostMaterials.refused));
+    });
   }
 
   clearGhost(): void {
@@ -215,8 +217,8 @@ export class BenchView {
       else this.alignment.add(outlineObject(circle(guide.centre, guide.radius, 96), height, alignmentMaterial));
     }
     const arm = 1.4;
-    line({ x: at.x - arm, y: at.y }, { x: at.x + arm, y: at.y }, ghostMaterials.allowed);
-    line({ x: at.x, y: at.y - arm }, { x: at.x, y: at.y + arm }, ghostMaterials.allowed);
+    line({ x: at.x - arm, y: at.y }, { x: at.x + arm, y: at.y }, alignmentMaterial);
+    line({ x: at.x, y: at.y - arm }, { x: at.x, y: at.y + arm }, alignmentMaterial);
   }
 
   /** How many guides show, for the specs. */
@@ -257,6 +259,14 @@ export class BenchView {
     const onPlane = this.raycaster.ray.intersectPlane(plane, hit);
     const onPart = this.part.geometry.attributes.position ? this.raycaster.intersectObject(this.part, false).length > 0 : false;
     return { point: onPlane ? { x: hit.x, y: -hit.z } : { x: 0, y: 0 }, onPart };
+  }
+
+  /** Screen pixels to a millimetre on the part's top face, at the middle of the view. */
+  pixelsPerMillimetre(): number {
+    const middle = { x: this.controls.target.x, y: -this.controls.target.z };
+    const from = this.pagePointOf(middle);
+    const to = this.pagePointOf({ x: middle.x + 10, y: middle.y });
+    return Math.hypot(to.x - from.x, to.y - from.y) / 10;
   }
 
   /** Page coordinates of a point on the part's top face, for the specs. */

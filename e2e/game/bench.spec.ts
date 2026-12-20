@@ -1,6 +1,6 @@
 // Plan: e2e/game/plan.md, section 2
 import { test, expect } from '@playwright/test';
-import { aimAtPart, clickPart, cutsOf, drillFourHoles, flangeOrderId, guidesShown, openFirstOrder, openFlangeOrder, openNewShop } from './kerf.ts';
+import { aimAtPart, clickPart, cutsOf, drillFourHoles, flangeOrderId, guidesShown, openFirstOrder, openFlangeOrder, openNewShop, pagePointOfPart } from './kerf.ts';
 
 test.beforeEach(async ({ page }) => {
   await openNewShop(page);
@@ -347,7 +347,7 @@ test('The bench says why the client wants the part lighter, and where cuts may g
   await openFirstOrder(page);
   const bench = page.getByRole('dialog', { name: 'Halden Aero' });
   const reason = bench.getByText('It flies: every gram left in the part is fuel burnt.');
-  const rules = bench.getByText('Cut where you like, but keep off the dashed rings and leave 3 mm of metal around every cut.');
+  const rules = bench.getByText('Cut where you like, but keep off the dashed rings and leave no wall thinner than 3 mm.');
   await expect(reason).toBeVisible();
   await expect(rules).toBeVisible();
   // A laptop keeps the two sentences; a phone gives their room to the gauges after the first cut.
@@ -401,6 +401,8 @@ test('The first round part points at "Repeat"', { tag: ['@plan-2.17'] }, async (
   });
   await expect(tip).toBeHidden();
   await expect(repeat).not.toHaveAttribute('data-tip-ring');
+  // On a phone the side panel had scrolled to the note: the client's name is back in view.
+  await expect(page.getByRole('heading', { name: 'Moro Cycles' })).toBeInViewport();
   await page.getByRole('button', { name: 'Close the bench' }).click();
   await page.getByRole('button', { name: /^Order from Moro Cycles/ }).click();
   await expect(page.getByRole('dialog', { name: 'Moro Cycles' })).toBeVisible();
@@ -416,4 +418,89 @@ test('The first round part points at "Repeat"', { tag: ['@plan-2.17'] }, async (
   await tip.getByRole('button', { name: 'Got it' }).click();
   await expect(tip).toBeHidden();
   await expect(repeat).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Guide lines can be switched off, and Alt aims without them', { tag: ['@plan-2.18'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  const guides = page.getByRole('button', { name: 'Guide lines' });
+  await test.step('Step 1: on at first', async () => {
+    await expect(guides).toHaveText('Guides');
+    await expect(guides).toHaveAttribute('aria-pressed', 'true');
+  });
+  await test.step('Step 2: off, and no guide shows', async () => {
+    await guides.click();
+    await expect(guides).toHaveAttribute('aria-pressed', 'false');
+    await aimAtPart(page, -17.4, 18.3);
+    await expect.poll(() => guidesShown(page)).toBe(0);
+  });
+  await test.step('Step 3: the click lands on whole millimetres', async () => {
+    await clickPart(page, -17.4, 18.3);
+    await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 18, diameter: 10 }]);
+  });
+  await test.step('Step 4: G switches them on; Alt aims without them', async () => {
+    await page.keyboard.press('g');
+    await expect(guides).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.down('Alt');
+    await aimAtPart(page, 16.2, 18.6);
+    await expect.poll(() => guidesShown(page)).toBe(0);
+    await clickPart(page, 16.2, 18.6);
+    await page.keyboard.up('Alt');
+  });
+  await expect.poll(async () => (await cutsOf(page, 'order-first'))[1]).toEqual({ kind: 'hole', x: 16, y: 19, diameter: 10 });
+  // The switch is a way of working: it stays as set for the next order.
+  await guides.click();
+  await page.getByRole('button', { name: 'Close the bench' }).click();
+  await openFirstOrderAgain(page);
+  await expect(guides).toHaveAttribute('aria-pressed', 'false');
+});
+
+/** Opens the first order when it already has cuts, so its weight is no longer that of the blank. */
+async function openFirstOrderAgain(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByRole('button', { name: /^Order from Halden Aero/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Halden Aero' })).toBeVisible();
+}
+
+test('A ring that does not fit everywhere is cut where it fits, and the hint says so', { tag: ['@plan-2.14'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  await openFlangeOrder(page);
+  const copies = page.getByRole('group', { name: 'Copies around the centre' });
+  await page.getByRole('button', { name: 'Repeat around the centre' }).click();
+  await copies.getByRole('button', { name: 'Fewer copies' }).click();
+  await copies.getByRole('button', { name: 'Fewer copies' }).click();
+  await expect(copies.getByRole('status')).toHaveText('×4');
+  // On the bolt circle, halfway between two bolts: the copies a quarter turn on land on bolts.
+  await page.getByRole('button', { name: 'Drill 6 mm' }).click();
+  await clickPart(page, 36, 0);
+  await expect.poll(async () => (await cutsOf(page, flangeOrderId)).length).toBe(2);
+  await expect(page.locator('.bench-hint')).toHaveText('2 of 4 copies cut: the others would touch a dashed ring or miss the part');
+});
+
+test('A finger shows where the cut will land before it cuts', { tag: ['@plan-2.19'] }, async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a touch screen');
+  await openFirstOrder(page);
+  const client = await page.context().newCDPSession(page);
+  const finger = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => {
+    const point = await pagePointOfPart(page, x, y);
+    await client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }] });
+  };
+  await test.step('Step 1: press and hold', async () => {
+    await finger('touchStart', -10, 12);
+    expect(await cutsOf(page, 'order-first')).toEqual([]);
+  });
+  await test.step('Step 2: slide to the line of the upper bolt holes', async () => {
+    await finger('touchMove', -17, 18.6);
+    await expect.poll(() => guidesShown(page)).toBe(1);
+    expect(await cutsOf(page, 'order-first')).toEqual([]);
+  });
+  await test.step('Step 3: lift', async () => {
+    await finger('touchEnd');
+  });
+  await expect.poll(() => cutsOf(page, 'order-first')).toEqual([{ kind: 'hole', x: -17, y: 19, diameter: 10 }]);
+
+  // Sliding off the part and lifting there cuts nothing and refuses nothing.
+  await finger('touchStart', 0, 0);
+  await finger('touchMove', 70, 0);
+  await finger('touchEnd');
+  await expect(page.locator('.bench-hint')).not.toHaveText('That misses the part');
+  expect(await cutsOf(page, 'order-first')).toHaveLength(1);
 });

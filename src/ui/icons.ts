@@ -32,6 +32,7 @@ export const icons = {
   speed: wrap('<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l5-6"/>'),
   star: wrap('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'),
   clock: wrap('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  guides: wrap('<path d="M12 2.5v19M2.5 12h19" stroke-dasharray="2.6 2.2"/><circle cx="12" cy="12" r="3.4"/>'),
   around: wrap('<circle cx="12" cy="12" r="1"/><circle cx="20" cy="12" r="1.7"/><circle cx="16" cy="18.9" r="1.7"/><circle cx="8" cy="18.9" r="1.7"/><circle cx="4" cy="12" r="1.7"/><circle cx="8" cy="5.1" r="1.7"/><circle cx="16" cy="5.1" r="1.7"/>'),
   repeat: wrap('<path d="M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3"/>'),
   sales: wrap('<path d="M4 20V10l8-6 8 6v10z"/><path d="M9 20v-6h6v6"/>'),

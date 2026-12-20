@@ -77,6 +77,9 @@ const snap = (value: number, step = 1) => Math.round(value / step) * step;
 
 /** How near a guide catches the aim, in millimetres: about six pixels under a pointer. */
 const pointerReach = 0.8;
+/** Under a finger the catch is this many screen pixels wide, within the limits below, in millimetres. */
+const touchReachPixels = 7;
+const widestTouchReach = 1.6;
 /** The arrow keys step whole millimetres: only a guide closer than the next step catches them. */
 const keyboardReach = 0.5;
 /** A plus sign for a gain; losses already carry their minus. */
@@ -123,6 +126,10 @@ export class BenchPanel {
   /** The guides that caught the last aim. */
   private guides: Guide[] = [];
   private shownTip: TipName | null = null;
+  /** The "Guides" switch: kept from order to order, as a way of working and not a setting of one part. */
+  private guidesOn = true;
+  /** Said once in the hint line after a cut, until the next change. */
+  private note: string | null = null;
   /** Money and time a part of the last measured design, and what the change before it did to them. */
   private lastFigures: { key: string; cuts: number; earned: number | null; seconds: number } | null = null;
   private lastChange: string | null = null;
@@ -236,13 +243,15 @@ export class BenchPanel {
     ui.more = element('button', { type: 'button', class: 'copies-step', 'aria-label': 'More copies' }, '+');
     ui.copies = element('output', { class: 'copies-count', 'aria-label': 'Copies around the centre' });
     ui.copiesGroup = element('div', { class: 'copies', role: 'group', 'aria-label': 'Copies around the centre', hidden: true }, ui.fewer, ui.copies, ui.more);
+    ui.guidesSwitch = element('button', { type: 'button', class: 'tool', 'aria-label': 'Guide lines', 'aria-pressed': 'true', title: 'Guide lines (G). Hold Alt to aim without them' });
+    ui.guidesSwitch.append(svg(icons.guides), element('span', { class: 'tool-name' }, 'Guides'));
     ui.undo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)' });
     ui.undo.append(svg(icons.undo), element('span', { class: 'tool-name' }, 'Undo'));
     ui.redo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Redo', title: 'Redo (Ctrl+Shift+Z)' });
     ui.redo.append(svg(icons.redo), element('span', { class: 'tool-name' }, 'Redo'));
     ui.clear = element('button', { type: 'button', class: 'tool', 'aria-label': 'Clear all cuts', title: 'Clear all cuts' });
     ui.clear.append(svg(icons.clear), element('span', { class: 'tool-name' }, 'Clear'));
-    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.repeat, ui.copiesGroup, ui.undo, ui.redo, ui.clear);
+    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.repeat, ui.copiesGroup, ui.guidesSwitch, ui.undo, ui.redo, ui.clear);
     stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta, ui.tip);
 
     ui.title = element('h2', { id: 'bench-title', class: 'title-client' });
@@ -289,6 +298,7 @@ export class BenchPanel {
     // together above the Make button.
     ui.tourSlot = element('div', { class: 'tour-slot' });
     const side = element('aside', { class: 'bench-side' }, header, ui.tourSlot, gauges, actions);
+    ui.side = side;
 
     ui.drawingDialog = element('dialog', { class: 'drawing-dialog', 'aria-label': 'Client drawing' });
     this.root.append(stageArea, side, ui.drawingDialog);
@@ -317,6 +327,7 @@ export class BenchPanel {
     ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
     ui.mirrorY!.addEventListener('click', () => this.toggleMirror('y'));
     ui.repeat!.addEventListener('click', () => this.toggleRepeat());
+    ui.guidesSwitch!.addEventListener('click', () => this.toggleGuides());
     ui.fewer!.addEventListener('click', () => this.changeCopies(-1));
     ui.more!.addEventListener('click', () => this.changeCopies(1));
     ui.undo!.addEventListener('click', () => this.undo());
@@ -353,6 +364,7 @@ export class BenchPanel {
     if (key === 'x') this.toggleMirror('x');
     else if (key === 'v') this.toggleMirror('y');
     else if (key === 'r') this.toggleRepeat();
+    else if (key === 'g') this.toggleGuides();
     const button = toolButtons.find((b) => b.key === key);
     if (button) this.chooseTool(button);
   }
@@ -369,6 +381,7 @@ export class BenchPanel {
     this.repeating = false;
     this.lastFigures = null;
     this.lastChange = null;
+    this.note = null;
     // One copy between each pair of bolts is the pattern a flange asks for.
     this.copies = boltCircleOf(order.blank)?.angles.length ?? fewestCopies;
     this.guides = [];
@@ -399,7 +412,7 @@ export class BenchPanel {
     // The reason for the cuts and the rules for placing them, where the player reads the order.
     ui.brief!.replaceChildren(
       element('q', {}, client.reason),
-      ` Cut where you like, but keep off the dashed rings and leave ${millimetres(order.minimumWall)} of metal around every cut.`,
+      ` Cut where you like, but keep off the dashed rings and leave no wall thinner than ${millimetres(order.minimumWall)}.`,
     );
     this.view.showBlank(order.blank, order.minimumWall);
     this.view.start();
@@ -433,6 +446,7 @@ export class BenchPanel {
       return;
     }
     this.tool = button.tool;
+    this.note = null;
     // The whole bench, not the tools alone: the hint line depends on the tool.
     this.refresh();
     if (this.lastPointer) this.showGhostAt(this.lastPointer);
@@ -468,6 +482,8 @@ export class BenchPanel {
     const home = phoneLayout.matches ? this.elements.tourSlot! : this.elements.stageArea!;
     if (show && tip.parentElement !== home) home.append(tip);
     const appears = show && (tip.hidden || name !== this.shownTip);
+    // The side panel was scrolled to show the note: with the note gone, the order's figures come back.
+    if (!show && !tip.hidden && phoneLayout.matches) this.elements.side!.scrollTo({ top: 0 });
     this.shownTip = name;
     tip.hidden = !show;
     // On a phone the side panel scrolls under the Make button: bring the whole tip into view.
@@ -491,6 +507,12 @@ export class BenchPanel {
     if (this.lastPointer) this.showGhostAt(this.lastPointer);
   }
 
+  private toggleGuides(): void {
+    this.guidesOn = !this.guidesOn;
+    this.refreshTools();
+    if (this.lastPointer) this.showGhostAt(this.aim(this.lastPointer));
+  }
+
   private changeCopies(change: number): void {
     this.copies = Math.min(mostCopies, Math.max(fewestCopies, this.copies + change));
     this.refresh();
@@ -508,6 +530,7 @@ export class BenchPanel {
     this.elements.mirrorX!.setAttribute('aria-pressed', String(this.mirrorX));
     this.elements.mirrorY!.setAttribute('aria-pressed', String(this.mirrorY));
     this.elements.repeat!.setAttribute('aria-pressed', String(this.repeating));
+    this.elements.guidesSwitch!.setAttribute('aria-pressed', String(this.guidesOn));
     this.elements.copiesGroup!.hidden = !this.repeating;
     this.elements.copies!.textContent = `×${this.copies}`;
     (this.elements.fewer as HTMLButtonElement).disabled = this.copies <= fewestCopies;
@@ -525,8 +548,8 @@ export class BenchPanel {
    * Where a cut lands for a pointer at `point`: on a guide when one is near, else on whole
    * millimetres. Erasing and the far corner of a dragged pocket have nothing to line up.
    */
-  private aim(point: Point, reach = pointerReach): Point {
-    const free = this.tool.kind === 'erase' || (this.tool.kind === 'pocket' && this.dragStart !== null);
+  private aim(point: Point, reach = pointerReach, withoutGuides = false): Point {
+    const free = withoutGuides || !this.guidesOn || this.tool.kind === 'erase' || (this.tool.kind === 'pocket' && this.dragStart !== null);
     if (!this.order || free) {
       this.guides = [];
       return { x: snap(point.x), y: snap(point.y) };
@@ -534,6 +557,12 @@ export class BenchPanel {
     const aim = aimWithGuides(this.order.blank, this.cuts, point, reach);
     this.guides = aim.guides;
     return aim.point;
+  }
+
+  /** The aim for a mouse, pen or finger: a finger gets a wider catch, and Alt held aims without guides. */
+  private aimOf(event: PointerEvent): Point {
+    const reach = event.pointerType === 'touch' ? Math.min(widestTouchReach, Math.max(pointerReach, touchReachPixels / this.view.pixelsPerMillimetre())) : pointerReach;
+    return this.aim(this.view.pointerAt(event).point, reach, event.altKey);
   }
 
   /** How many guides show, for the specs. */
@@ -609,26 +638,27 @@ export class BenchPanel {
     if (!this.order) return;
     if (this.tool.kind === 'erase') {
       this.view.showGhost(this.cutsToErase(point).map((index) => cutOutline(this.cuts[index]!)), false);
+      this.view.showAlignment([], point);
       return;
     }
     const cut = this.cutFor(point, this.dragStart);
     if (!cut) return;
     const copies = this.withCopies(cut);
     const allowed = this.allowed(copies);
-    this.view.showGhost(copies.map(cutOutline), allowed[0]!);
+    // Red for the whole ghost when the cut under the pointer is refused: then nothing is cut.
+    this.view.showGhost(copies.map(cutOutline), allowed[0] ? allowed : false);
     this.view.showAlignment(this.guides, point);
   }
 
   private pointerMove(event: PointerEvent): void {
     if (!this.order) return;
-    const pointer = this.view.pointerAt(event);
-    this.lastPointer = this.aim(pointer.point);
+    this.lastPointer = this.aimOf(event);
     this.showGhostAt(this.lastPointer);
   }
 
   private pointerDown(event: PointerEvent): void {
     if (!this.order || event.button !== 0) return;
-    const point = this.aim(this.view.pointerAt(event).point);
+    const point = this.aimOf(event);
     if (event.pointerType === 'touch') {
       this.touches.add(event.pointerId);
       if (this.touches.size > 1) {
@@ -645,9 +675,11 @@ export class BenchPanel {
       this.view.canvas.setPointerCapture(event.pointerId);
       return;
     }
-    // A finger cuts when it lifts, so a second finger arriving can still turn it into a turn.
+    // A finger cuts when it lifts: until then the outline and the guides show where, the finger
+    // can slide to a better spot, and a second finger arriving can still turn it into a turn.
     if (event.pointerType === 'touch') {
       this.pendingTap = point;
+      this.showGhostAt(point);
       return;
     }
     this.tapAt(point);
@@ -670,12 +702,14 @@ export class BenchPanel {
       }
     }
     if (!this.order) return;
-    const point = this.aim(this.view.pointerAt(event).point);
+    const point = this.aimOf(event);
     if (this.pendingTap) {
-      const moved = Math.hypot(point.x - this.pendingTap.x, point.y - this.pendingTap.y);
-      const tap = this.pendingTap;
       this.pendingTap = null;
-      if (moved < 3) this.tapAt(tap);
+      // Sliding off the part and lifting there is how a finger changes its mind: no cut, no refusal.
+      const cut = this.cutFor(point, null);
+      const offThePart = cut !== null && problemsWith(this.order.blank, [cut], this.order.minimumWall)[0]?.reason === 'outside';
+      if (!offThePart) this.tapAt(point);
+      this.view.clearGhost();
       return;
     }
     if (!this.dragStart) return;
@@ -745,6 +779,7 @@ export class BenchPanel {
     const existing = new Set(this.cuts.map(cutKey));
     const fresh = copies.filter((copy, i) => allowed[i] && !existing.has(cutKey(copy)));
     if (fresh.length === 0) return;
+    const refused = allowed.filter((cuts) => !cuts).length;
     if (cut.kind === 'hole') this.hooks.play('drill-cut', { rate: drillPitch(cut.diameter) });
     else {
       this.hooks.play('mill-cut');
@@ -752,11 +787,16 @@ export class BenchPanel {
       this.finishTip('mill');
     }
     this.setCuts([...this.cuts, ...fresh]);
+    if (refused > 0) {
+      this.note = `${copies.length - refused} of ${copies.length} copies cut: the others would touch a dashed ring or miss the part`;
+      this.elements.hint!.textContent = this.note;
+    }
   }
 
   private setCuts(cuts: Cut[], keepUndone = false): void {
     this.history.push(this.cuts);
     if (this.history.length > 60) this.history.shift();
+    this.note = null;
     // A new cut starts a new path: what was undone before it can no longer be redone.
     if (!keepUndone) this.undone = [];
     this.cuts = cuts;
@@ -1019,6 +1059,7 @@ export class BenchPanel {
   private hintText(weight: number | null, over: boolean, thin: boolean, marked: boolean, split: boolean): string {
     const order = this.order!;
     if (this.tool.kind === 'erase') return 'Tap a cut to remove it';
+    if (this.note) return this.note;
     // Said before anything else: the player has asked for copies this tool cannot make.
     if (this.repeating && this.tool.kind === 'pocket' && !canRepeat({ kind: 'pocket', x: 0, y: 0, width: 1, height: 1 }, this.copies)) return 'A pocket repeats 2 or 4 times: this one is cut once';
     if (this.repeating && this.tool.kind === 'triangle' && !canRepeat({ kind: 'triangle', x: 0, y: 0, side: 1, flipped: false }, this.copies)) return 'A triangle repeats 2, 3 or 6 times: this one is cut once';

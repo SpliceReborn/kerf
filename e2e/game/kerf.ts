@@ -139,3 +139,17 @@ export async function openFlangeOrder(page: Page): Promise<void> {
   await expect(page.getByRole('dialog', { name: 'Moro Cycles' })).toBeVisible();
   await expect(page.getByLabel('Weight', { exact: true })).toHaveText(/\d g$/);
 }
+
+/**
+ * Switches the bench's guide lines off, if they are on. For runs that click a packed grid of
+ * holes: a guide pulls a click up to 0.8 mm, and the grid leaves no wall to spare.
+ */
+export async function switchGuidesOff(page: Page): Promise<void> {
+  const guides = page.getByRole('button', { name: 'Guide lines' });
+  if ((await guides.getAttribute('aria-pressed')) === 'true') await guides.click();
+}
+
+/** Page coordinates of a point on the part, in millimetres from its centre. */
+export function pagePointOfPart(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.evaluate(([px, py]) => (window as unknown as { kerf: { benchPoint(x: number, y: number): { x: number; y: number } } }).kerf.benchPoint(px!, py!), [x, y]);
+}

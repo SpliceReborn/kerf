@@ -13,9 +13,9 @@ export interface Aim {
   guides: Guide[];
 }
 
-/** A line or circle the aim can be held to. A ray only reaches forwards from its start. */
+/** A line or circle the aim can be held to. A line counts from `from` millimetres along it: a ray has no back half. */
 type Track =
-  | { kind: 'line'; start: Point; direction: Point; ray: boolean }
+  | { kind: 'line'; start: Point; direction: Point; from: number }
   | { kind: 'circle'; centre: Point; radius: number };
 
 /** Bolt holes on one circle about the centre, evenly spaced: a flange's bolt circle. */
@@ -59,9 +59,25 @@ export function boltCircleOf(blank: Blank): BoltCircle | null {
   return null;
 }
 
-function tracksFor(blank: Blank, cuts: Cut[]): Track[] {
+/** Cuts farther from the pointer than these few give no guides: a part full of holes would catch every aim. */
+const nearestCutsThatGuide = 3;
+/** Lines from the centre start this far out: nearer in they lie closer together than the reach. */
+const rayStart = 8;
+
+/**
+ * What the aim can line up with, for a pointer at `pointer`:
+ * 1. the centre lines of the part;
+ * 2. the client's bolt holes: on a round part their circle, the line from the centre through
+ *    each and the line halfway between neighbours; on other parts the lines across and up
+ *    through each, and halfway between neighbours;
+ * 3. the few cuts nearest the pointer, in the same way.
+ */
+function tracksFor(blank: Blank, cuts: Cut[], pointer: Point): Track[] {
   const centre = centreOf(blank);
-  const cutCentres = cuts.map(cutCentre);
+  const cutCentres = cuts
+    .map(cutCentre)
+    .sort((a, b) => distance(a, pointer) - distance(b, pointer))
+    .slice(0, nearestCutsThatGuide);
   const tracks: Track[] = [];
   const seen = new Set<string>();
   const add = (key: string, track: Track) => {
@@ -69,29 +85,17 @@ function tracksFor(blank: Blank, cuts: Cut[]): Track[] {
     seen.add(key);
     tracks.push(track);
   };
-  const upright = (x: number) => add(`x${x.toFixed(2)}`, { kind: 'line', start: { x, y: 0 }, direction: { x: 0, y: 1 }, ray: false });
-  const level = (y: number) => add(`y${y.toFixed(2)}`, { kind: 'line', start: { x: 0, y }, direction: { x: 1, y: 0 }, ray: false });
+  const upright = (x: number) => add(`x${x.toFixed(2)}`, { kind: 'line', start: { x, y: 0 }, direction: { x: 0, y: 1 }, from: -Infinity });
+  const level = (y: number) => add(`y${y.toFixed(2)}`, { kind: 'line', start: { x: 0, y }, direction: { x: 1, y: 0 }, from: -Infinity });
 
   upright(centre.x);
   level(centre.y);
-  for (const point of [...blank.boltHoles, ...cutCentres]) {
-    upright(point.x);
-    level(point.y);
-  }
-  // Halfway between neighbouring bolt holes, left to right and bottom to top.
-  const between = (values: number[], addTrack: (value: number) => void) => {
-    const sorted = [...new Set(values.map((value) => Math.round(value * 100) / 100))].sort((a, b) => a - b);
-    for (let i = 0; i + 1 < sorted.length; i++) addTrack((sorted[i]! + sorted[i + 1]!) / 2);
-  };
-  between(blank.boltHoles.map((hole) => hole.x), upright);
-  between(blank.boltHoles.map((hole) => hole.y), level);
-
   const ring = boltCircleOf(blank);
   if (ring) {
     const circleAt = (radius: number) => add(`r${radius.toFixed(2)}`, { kind: 'circle', centre, radius });
     const rayAt = (angle: number) => {
       const turn = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      add(`a${turn.toFixed(3)}`, { kind: 'line', start: centre, direction: { x: Math.cos(turn), y: Math.sin(turn) }, ray: true });
+      add(`a${turn.toFixed(3)}`, { kind: 'line', start: centre, direction: { x: Math.cos(turn), y: Math.sin(turn) }, from: rayStart });
     };
     circleAt(ring.radius);
     const step = (Math.PI * 2) / ring.angles.length;
@@ -105,7 +109,19 @@ function tracksFor(blank: Blank, cuts: Cut[]): Track[] {
       circleAt(radius);
       rayAt(Math.atan2(point.y - centre.y, point.x - centre.x));
     }
+    return tracks;
   }
+  for (const point of [...blank.boltHoles, ...cutCentres]) {
+    upright(point.x);
+    level(point.y);
+  }
+  // Halfway between neighbouring bolt holes, left to right and bottom to top.
+  const between = (values: number[], addTrack: (value: number) => void) => {
+    const sorted = [...new Set(values.map((value) => Math.round(value * 100) / 100))].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < sorted.length; i++) addTrack((sorted[i]! + sorted[i + 1]!) / 2);
+  };
+  between(blank.boltHoles.map((hole) => hole.x), upright);
+  between(blank.boltHoles.map((hole) => hole.y), level);
   return tracks;
 }
 
@@ -119,7 +135,7 @@ function alongAndAside(track: Extract<Track, { kind: 'line' }>, point: Point): {
 function distanceToTrack(track: Track, point: Point): number {
   if (track.kind === 'circle') return Math.abs(distance(point, track.centre) - track.radius);
   const { along, aside } = alongAndAside(track, point);
-  return track.ray && along < 0 ? Infinity : aside;
+  return along < track.from ? Infinity : aside;
 }
 
 /** The nearest point of one track: on a line, at a whole millimetre along it. */
@@ -156,7 +172,7 @@ function guideFor(track: Track, blank: Blank): Guide {
   if (track.kind === 'circle') return { kind: 'circle', centre: track.centre, radius: track.radius };
   const box = bounds(blank.outline);
   const overhang = 3;
-  if (track.ray) {
+  if (Number.isFinite(track.from)) {
     const length = Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2 + overhang;
     return { kind: 'line', from: track.start, to: { x: track.start.x + track.direction.x * length, y: track.start.y + track.direction.y * length } };
   }
@@ -166,14 +182,15 @@ function guideFor(track: Track, blank: Blank): Guide {
 
 /**
  * Where a cut lands for a pointer at `pointer`:
- * 1. where two guides cross, when both pass within `reach` millimetres;
+ * 1. where two guides cross, when both pass nearer than `reach` millimetres;
  * 2. else on the nearest guide within reach;
  * 3. else on the nearest whole millimetre.
  */
 export function aimWithGuides(blank: Blank, cuts: Cut[], pointer: Point, reach: number): Aim {
-  const near = tracksFor(blank, cuts)
+  const near = tracksFor(blank, cuts, pointer)
     .map((track) => ({ track, away: distanceToTrack(track, pointer) }))
-    .filter((entry) => entry.away <= reach)
+    // Strictly nearer: a guide exactly half a millimetre away does not catch an arrow-key step from both sides.
+    .filter((entry) => entry.away < reach)
     .sort((a, b) => a.away - b.away)
     .slice(0, 6);
   let best: { point: Point; away: number; tracks: Track[] } | null = null;
@@ -181,7 +198,7 @@ export function aimWithGuides(blank: Blank, cuts: Cut[], pointer: Point, reach: 
     for (let j = i + 1; j < near.length; j++) {
       for (const point of crossings(near[i]!.track, near[j]!.track)) {
         const away = distance(point, pointer);
-        if (away <= reach * 1.6 && (!best || away < best.away)) best = { point, away, tracks: [near[i]!.track, near[j]!.track] };
+        if (away < reach * 1.6 && distanceToTrack(near[i]!.track, point) < 0.001 && distanceToTrack(near[j]!.track, point) < 0.001 && (!best || away < best.away)) best = { point, away, tracks: [near[i]!.track, near[j]!.track] };
       }
     }
   }

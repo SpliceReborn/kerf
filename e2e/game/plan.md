@@ -433,10 +433,13 @@ The specs in this folder automate them.
 
 - **Source:** Darren, 20 Dec 2026 ("people would like to cut it with perfect alignment,
   balanced across the holes they put, with the existing holes where the client's bolts go:
-  could we add alignment?"); how it works is KAI's proposal. A guide is a thin dashed ink
-  line across the part. The aim is caught within 0.8 mm of a guide; away from every guide it
-  lands on whole millimetres, as before. Guides run through: the centre of the part, each
-  bolt hole, each cut already made, and halfway between neighbouring bolt holes
+  could we add alignment?"); how it works is KAI's proposal. A guide is a thin green line
+  across the part (green, and not dashed, so it is not taken for a dashed keep-out ring). The
+  aim is caught within 0.8 mm of a guide; away from every guide it lands on whole
+  millimetres, as before. Guides run through: the centre of the part, each bolt hole, the
+  three cuts nearest the pointer, and halfway between neighbouring bolt holes. Only the
+  nearest cuts count: with every cut a guide, a part full of holes caught the aim nearly
+  everywhere
 - **Starting state:** a new shop, the Halden Aero order open on the bench (its bolt holes sit
   34 mm either side of centre and 19 mm above and below)
 - **Writes data:** No
@@ -460,13 +463,42 @@ The specs in this folder automate them.
 - Away from the guides nothing changed: a click 5.3 mm right and 7.4 mm above centre cuts at
   5 mm and 7 mm, and no guide shows
 
+### 2.18 Guide lines can be switched off, and Alt aims without them
+
+- **Source:** KAI's decision, 20 Dec 2026, from how drawing and CAD programs handle it (a
+  held key or a switch; searched the same day): a guide pulls a cut up to 0.8 mm, which gets
+  in the way when holes are packed as closely as the walls allow. The proof that every order
+  can be met (`src/game/orders.test.ts`) is for whole millimetres, which is what the bench
+  gives with the guides off. The switch stays as set while Kerf is open
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Look at the editing tools.
+   - Expected: "Guide lines" (its name on the button is "Guides") is pressed
+2. Click "Guide lines", then move the pointer 17.4 mm left of centre and 18.3 mm above it.
+   - Expected: the button is no longer pressed and no guide shows
+3. Click there.
+   - Expected: the hole is cut on whole millimetres: 17 mm left and 18 mm above centre
+4. Press G, then hold Alt and click 16.2 mm right of centre and 18.6 mm above it.
+
+**Expected**
+
+- "Guide lines" is pressed again (G switches it), and the hole made with Alt held is cut at
+  16 mm right and 19 mm above centre by whole millimetres alone: no guide showed
+- Closing the bench and opening another order keeps the switch as it was set
+
 ### 2.13 On a round part the guides find the spot halfway between two bolts
 
 - **Source:** Darren, 20 Dec 2026 (as 2.12; his screenshot was a flange with six bolts, where
   mirroring cannot give an even result); how it works is KAI's proposal. Only a part whose
   bolts sit evenly on one circle gets these guides: the bolt circle itself, a line from the
   centre through each bolt, and a line halfway between each pair of neighbours. A cut already
-  made adds its own circle and line
+  made adds its own circle and line (the three nearest the pointer). The lines from the
+  centre start 8 mm out: nearer in they lie closer together than the catch
 - **Starting state:** a new shop with the tour skipped, and an order for a flange open on the
   bench: 88 mm across, an 18 mm bore, six 6 mm bolts on a 72 mm circle, the first at 30
   degrees, to weigh 86 g or less (the spec puts the order on the board through the game's test handle)
@@ -509,6 +541,8 @@ The specs in this folder automate them.
    - Expected: all six holes are gone in one step: "Weight" shows "91.5 g"
 4. Click "Fewer copies" twice, then click the part 20 mm right of centre.
    - Expected: the count shows "×4" and four holes are cut, 90 degrees apart
+   - Expected: before the click, the outline under the pointer shows every copy: in ink
+     where it will be cut, in red where it would touch a dashed ring or miss the part
 5. Choose "Erase" and click one of the four holes.
    - Expected: all four are erased together: while "Repeat" (or a "Mirror") is on, erasing
      takes a cut's copies with it. The outline under the pointer shows all four before the click
@@ -527,6 +561,8 @@ The specs in this folder automate them.
 - With an isogrid tool chosen and a count other than 2, 3 or 6: "A triangle repeats 2, 3 or
   6 times: this one is cut once"
 - "Fewer copies" is disabled at "×2" and "More copies" at "×12"
+- When some copies cannot be cut, the others are, and the hint says for example "4 of 6
+  copies cut: the others would touch a dashed ring or miss the part"
 
 ### 2.15 The bench says why the client wants the part lighter, and where cuts may go
 
@@ -547,8 +583,8 @@ The specs in this folder automate them.
 
 - Under the order's figures the bench shows, as the client's words, "It flies: every gram
   left in the part is fuel burnt."
-- After it: "Cut where you like, but keep off the dashed rings and leave 3 mm of metal
-  around every cut." (the figure is the order's minimum wall)
+- After it: "Cut where you like, but keep off the dashed rings and leave no wall thinner
+  than 3 mm." (the figure is the order's minimum wall)
 - On a laptop the two sentences stay. On a phone they show until the first cut is made, and
   not while the tour runs: the gauges need the room
 
@@ -589,6 +625,30 @@ The specs in this folder automate them.
 - A locked tool: what unlocks it, for example "Buy the 16 mm drill in the shop"
 - A cut the engine refuses: "Sculta could not cut that there. Try a spot a millimetre away"
 
+### 2.19 A finger shows where the cut will land before it cuts
+
+- **Source:** KAI's decision, 20 Dec 2026: a tap cut at once, so on a phone no guide was
+  ever seen, and a finger hides the spot it presses. Under a finger the catch is wider: 7
+  pixels, between 0.8 and 1.6 mm
+- **Starting state:** a new shop, the Halden Aero order open on the bench, on a touch screen
+- **Writes data:** No
+- **Automated:** `bench.spec.ts` (phone size only)
+- **Reviewed:** no
+
+**Steps**
+
+1. Press a finger on the plate 10 mm left of centre and 12 mm above it, and keep it down.
+   - Expected: the drill's outline shows under the finger and nothing is cut yet
+2. Slide the finger to 17 mm left of centre and 18.6 mm above it.
+   - Expected: the outline follows, and the guide through the upper bolt holes shows
+3. Lift the finger.
+
+**Expected**
+
+- The hole is cut where the finger lifted: 17 mm left and 19 mm above centre
+- A finger that slides off the part and lifts there cuts nothing, without a refusal
+- A second finger arriving turns the view and cuts nothing, as before
+
 ### 2.17 The first round part points at "Repeat"
 
 - **Source:** KAI's decision, 20 Dec 2026: "Repeat" is one more button among six, and a round
@@ -611,6 +671,8 @@ The specs in this folder automate them.
 
 - The note and the ring are gone, and they do not come back when the order is opened again
 - "Got it" does the same without turning "Repeat" on
+- On a phone, where the note sits in the side panel, the client's name is back in view once
+  the note is gone
 
 ## 3. Production and payment
 
@@ -1285,6 +1347,7 @@ shop keeps them.
   - "E" "Erase"
   - "X V" "Mirror left to right, top to bottom"
   - "R" "Repeat around the centre"
+  - "G" "Guide lines on and off (hold Alt to aim without them)"
   - "Ctrl+Z" "Undo; with Shift, redo"
   - "Arrows" "Aim on the part (Shift: 5 mm); Enter cuts"
 

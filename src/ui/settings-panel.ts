@@ -81,6 +81,7 @@ export class SettingsPanel {
         key('E', 'Erase'),
         key('X V', 'Mirror left to right, top to bottom'),
         key('R', 'Repeat around the centre'),
+        key('G', 'Guide lines on and off (hold Alt to aim without them)'),
         key('Ctrl+Z', 'Undo; with Shift, redo'),
         key('Arrows', 'Aim on the part (Shift: 5 mm); Enter cuts'),
       ),

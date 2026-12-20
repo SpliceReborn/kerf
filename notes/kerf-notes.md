@@ -109,14 +109,29 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 His three points: he could not tell what the holes are for, whether they may go anywhere, and
 he wanted help lining holes up with the client's bolt holes.
 
-- **Guide lines** (`src/game/alignment.ts`, plan 2.12 and 2.13). The aim is caught within
-  0.8 mm of a guide (0.5 mm for the arrow keys, so a step is never swallowed); away from every
-  guide it lands on whole millimetres as before. Guides: the centre lines, each bolt hole and
-  each cut (across and up), and halfway between neighbouring bolt holes. A part whose bolts sit
-  evenly on one circle (flanges) also gets the bolt circle, a line through each bolt, a line
-  halfway between neighbours, and a circle and line for each cut made. Where two guides cross
-  near the pointer, the aim takes the crossing. Drawn as long-dashed ink lines with a small
-  cross at the aim (`BenchView.showAlignment`).
+- **Guide lines** (`src/game/alignment.ts`, plan 2.12, 2.13, 2.18). The aim is caught within
+  0.8 mm of a guide (under 0.5 mm for the arrow keys, so a step is never swallowed; 7 pixels
+  under a finger, between 0.8 and 1.6 mm); away from every guide it lands on whole millimetres
+  as before. Where two guides cross near the pointer, the aim takes the crossing. Drawn as
+  unbroken green lines with a small cross at the aim (`BenchView.showAlignment`): the first
+  version was dashed ink, which read as one more dashed keep-out ring.
+- **What gives a guide**, and why not more. Always the centre lines. On a part whose bolts sit
+  evenly on one circle (flanges): the bolt circle, a line from the centre through each bolt
+  and one halfway between neighbours, starting 8 mm out. On other parts: the lines across and
+  up through each bolt hole and halfway between neighbours. And the three cuts nearest the
+  pointer, in the same way. The first version let every cut and every bolt give all of these:
+  on Darren's kind of flange with a dozen holes, 73% of pointer positions were caught (54% on
+  a plate), so nothing could be placed freely. Now 32% and 37%, 18% and 15% with no cuts
+  (`alignment.test.ts` keeps them there).
+- **Guides can be switched off** ("Guides", key G; Alt held aims without them; plan 2.18). A
+  guide pulls a cut up to 0.8 mm. Measured on 20 Dec 2026: the hole grid that proves an order
+  can be met (`orders.test.ts`), clicked through the guides, left a wall too thin on 10 of 84
+  orders, nearly all flanges. So the proof stands for whole millimetres, which is what the
+  bench gives with the guides off. The play-through bot and the look runs that click that
+  grid switch them off (`switchGuidesOff` in `e2e/game/kerf.ts`).
+- **A finger** (plan 2.19) shows the outline and the guides while it is down, can slide, and
+  cuts where it lifts. Before, a tap cut at once and a slide of 3 mm cancelled it. Lifting
+  off the part cancels without a refusal. The spec sends real touch events.
 - **Cuts are no longer always on whole millimetres.** Guide positions are kept to 0.001 mm.
   `cutKey` still rounds to 0.1 mm, so two cuts closer than that count as the same cut.
   `alignment.test.ts` cuts 210 guided, mirrored and repeated designs with the real engine in
@@ -125,7 +140,9 @@ he wanted help lining holes up with the client's bolt holes.
   bounding box, 2 to 12, starting at the number of bolts on the bolt circle. Holes and slots
   turn freely. A pocket lies square to the part, so it repeats 2 or 4 times only; an isogrid
   triangle 2, 3 or 6 times. Other counts cut it once and the hint says so. Works together with
-  both mirrors; copies that land on the same spot are made once.
+  both mirrors; copies that land on the same spot are made once. Copies that would touch a
+  dashed ring or miss the part show red before the click and are left out; the hint then
+  says how many were cut.
 - **The brief** (plan 2.15): under the order's figures the bench quotes the client's reason
   for wanting the part lighter (one sentence per client, `clients` in `orders.ts`) and says
   where cuts may go.
@@ -217,9 +234,10 @@ he wanted help lining holes up with the client's bolt holes.
   measurement and the grid on whole millimetres.
 - `src/game/alignment.test.ts`: where the aim lands near guides (plate and flange, pointer
   and keyboard), the copies "Repeat" makes, and 210 guided, mirrored and repeated designs on
-  every blank shape cut by the real engine in strict mode.
-- `e2e/game/plan.md`: 57 scenarios after the session of 20 Dec 2026 that followed Darren's
-  play (2.12 to 2.17 added).
+  every blank shape cut by the real engine in strict mode; and how much of a part's face the
+  guides catch.
+- `e2e/game/plan.md`: 59 scenarios after the session of 20 Dec 2026 that followed Darren's
+  play (2.12 to 2.19 added).
 - `e2e/performance/plan.md`: four speed checks, opt-in; they fail on the code before 20 Dec 2026
   (frames of 50 to 117 ms) and pass now.
 

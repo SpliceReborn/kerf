@@ -6,7 +6,7 @@ import { aimWithGuides, boltCircleOf, canRepeat, centreOf, copiesAround } from '
 import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
 import { cutKey, finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Blank, type Cut } from './parts.ts';
 import { firstOrder } from './state.ts';
-import { bounds, circle } from './shapes.ts';
+import { bounds, circle, containsPoint } from './shapes.ts';
 import { measurePart } from '../sculta/measure.ts';
 
 const plate = firstOrder(0).blank;
@@ -77,9 +77,48 @@ test('the keyboard, a millimetre a step, is caught only when it stands next to a
   const reach = 0.5;
   assert.deepEqual(aimWithGuides(plate, [], { x: -17, y: 18 }, reach).point, { x: -17, y: 18 });
   assert.deepEqual(aimWithGuides(plate, [], { x: -17, y: 19 }, reach).guides.length, 1);
-  // The bolt at 30 degrees sits at 31.18 across: 31 is next to it, 30 is not.
-  assert.equal(aimWithGuides(flange, [], { x: 31, y: 5 }, reach).point.x, 31.18);
-  assert.equal(aimWithGuides(flange, [], { x: 30, y: 5 }, reach).point.x, 30);
+  // The bolt circle crosses 36 mm out on the centre line: one step short of it is not caught.
+  assert.deepEqual(aimWithGuides(flange, [], { x: 36, y: 0 }, reach).guides.length, 2);
+  assert.deepEqual(aimWithGuides(flange, [], { x: 35, y: 0 }, reach).point, { x: 35, y: 0 });
+  // A guide on a half millimetre is exactly half a step from both neighbours: it catches neither,
+  // so no arrow press is swallowed.
+  const odd: Blank = { ...plate, boltHoles: [{ x: -33.5, y: 0, diameter: 6 }, { x: 33.5, y: 0, diameter: 6 }] };
+  assert.equal(aimWithGuides(odd, [], { x: -34, y: 8 }, reach).point.x, -34);
+  assert.equal(aimWithGuides(odd, [], { x: -33, y: 8 }, reach).point.x, -33);
+});
+
+test('a round part gives no across-and-up guides through its bolts, and none close to its centre', () => {
+  // The bolt at 30 degrees sits at 31.18 across: nothing holds an aim to that line.
+  assert.deepEqual(aimWithGuides(flange, [], { x: 31.3, y: 5.2 }, pointerReach), { point: { x: 31, y: 5 }, guides: [] });
+  // 5 mm from the centre the twelve lines lie closer together than the reach.
+  assert.deepEqual(aimWithGuides(flange, [], { x: 3.2, y: 3.9 }, pointerReach), { point: { x: 3, y: 4 }, guides: [] });
+});
+
+/** The share of pointer positions over the part, a quarter of a millimetre apart, that a guide catches. */
+function shareCaught(blank: Blank, cuts: Cut[]): number {
+  const box = bounds(blank.outline);
+  let total = 0;
+  let caught = 0;
+  for (let x = box.minX; x <= box.maxX; x += 0.25) {
+    for (let y = box.minY; y <= box.maxY; y += 0.25) {
+      if (!containsPoint(blank.outline, { x, y })) continue;
+      total += 1;
+      if (aimWithGuides(blank, cuts, { x, y }, pointerReach).guides.length > 0) caught += 1;
+    }
+  }
+  return caught / total;
+}
+
+test('a part full of holes still leaves most of its face free of guides', () => {
+  // Darren's flange of 20 Dec 2026 had a dozen holes. With every cut a source of guides, 73%
+  // of a round part and 54% of a plate caught the aim; only the nearest few cuts count now.
+  const scattered: Cut[] = [[-17, 0], [0, 0], [17, 0], [0, 14], [-9, -12], [11, -13], [22, 9], [-24, 6], [5, 21], [-12, 17], [26, -8], [-27, -9]].map(([x, y]) => ({ kind: 'hole', x: x!, y: y!, diameter: 6 }));
+  const rings = [...copiesAround({ kind: 'hole', x: 20, y: 0, diameter: 10 }, { x: 0, y: 0 }, 6), ...copiesAround({ kind: 'hole', x: 18, y: 31.177, diameter: 6 }, { x: 0, y: 0 }, 6)];
+  assert.ok(shareCaught(plate, []) < 0.2);
+  assert.ok(shareCaught(plate, scattered) < 0.4);
+  assert.ok(shareCaught(flange, []) < 0.2);
+  assert.ok(shareCaught(flange, rings) < 0.25);
+  assert.ok(shareCaught(flange, scattered) < 0.35);
 });
 
 test('copies around the centre are evenly spaced, and a cut at the centre is made once', () => {
@@ -179,7 +218,7 @@ test('designs aimed with the guides and repeated around the centre cut cleanly o
 });
 
 test('a hole on a guide a fraction of a millimetre from a hole on the grid still cuts', async () => {
-  // The bolt at 30 degrees gives a guide at 31.18 across; 31 is the grid's nearest point.
+  // A guide can lie a fraction of a millimetre from the grid's nearest point.
   const cuts: Cut[] = [
     { kind: 'hole', x: 31, y: 0, diameter: 6 },
     { kind: 'hole', x: 31.18, y: 0, diameter: 6 },
