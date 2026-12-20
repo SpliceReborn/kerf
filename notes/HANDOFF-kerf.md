@@ -110,6 +110,11 @@ and one skipped (51 scenarios at laptop and phone sizes). The two scenarios adde
   colour is how a message shows paid, late or refused.
 - Recorded as intended in `.impeccable/config.json`: the sound board page uses the game's
   own paper colour.
+- The paper colour itself (`#ebe8e1`, in `index.html` as the browser's theme colour and in
+  `src/ui/style.css` as `--paper`): the design checker flags a cream page background as a
+  habit. It is the game's drafting-paper look since the first commit, not a change of 20 Dec
+  2026. Left as it is, with no exception recorded: keeping or changing the game's main
+  colour is your call.
 
 **Pacing, measured again**
 - `src/game/pacing.test.ts`: level 2 at 5 game minutes, Line 2 at 16, level 5 at 43, level 7
