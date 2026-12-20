@@ -96,6 +96,73 @@ collet = cone(3.6, 2.2, 6, z0=-15, at=(${spindleOffsetX}, 0, 0)) | mat("dark_ste
 cutter = cyl(1.6, 9, z0=${tipOffset}, at=(${spindleOffsetX}, 0, 0)) | mat("steel")
 `;
 
+// Machine tiers. A faster machine wears its rank where it shows from across the floor: orange
+// bands on the bridge (one pair for Mk II, two for Mk III), and a kit on the head itself.
+
+/** Rank bands for a Mk II machine. Pivot: as the bridge. */
+export const tierBandsTwoScript = `
+bands = box(14.8, 4, 11.8, z0=-0.4, at=[(0, 33, 0), (0, -33, 0)]) | mat("signal")
+`;
+
+/** Rank bands for a Mk III machine: a second pair inside the first. */
+export const tierBandsThreeScript = `
+bands = box(14.8, 4, 11.8, z0=-0.4, at=[(0, 33, 0), (0, -33, 0), (0, 26, 0), (0, -26, 0)]) | mat("signal")
+`;
+
+/** Drill Mk II kit: a taller motor, a coolant box on the back and a stripe. Pivot: as the carriage. */
+export const drillKitTwoScript = `
+stripe = box(12.6, 18.6, 2.4, z0=3, at=(${spindleOffsetX}, 0, 0)) | mat("enamel")
+booster = cyl(4.4, 6, z0=20, at=(${spindleOffsetX}, 0, 0)) | mat("dark_steel")
+cooler = box(5, 12, 14, z0=-12, at=(${spindleOffsetX - 8}, 0, 0)) | bevel(vertical, 1.2, segs=2) | mat("graphite")
+`;
+
+/** Drill Mk III kit: two stripes, a taller motor still, and twin exhaust stacks. */
+export const drillKitThreeScript = `
+stripes = box(12.6, 18.6, 2.4, z0=0, at=[(${spindleOffsetX}, 0, 3), (${spindleOffsetX}, 0, -2.5)]) | mat("enamel")
+booster = cyl(4.4, 10, z0=20, at=(${spindleOffsetX}, 0, 0)) | mat("dark_steel")
+cap = cyl(5.2, 1.6, z0=30, at=(${spindleOffsetX}, 0, 0)) | mat("steel")
+cooler = box(5, 15, 20, z0=-16, at=(${spindleOffsetX - 8}, 0, 0)) | bevel(vertical, 1.2, segs=2) | mat("graphite")
+stacks = cyl(1.3, 12, z0=4, at=[(${spindleOffsetX - 8}, 4, 0), (${spindleOffsetX - 8}, -4, 0)]) | mat("steel")
+`;
+
+/** Mill Mk II kit: a stripe, a coolant tank and a second coolant line. Pivot: as the carriage. */
+export const millKitTwoScript = `
+stripe = box(16.6, 22.6, 2.6, z0=4, at=(${spindleOffsetX}, 0, 0)) | mat("enamel")
+tank = cyl(3.6, 16, z0=-10, at=(${spindleOffsetX - 10.5}, 6, 0)) | mat("graphite")
+tank_cap = cyl(2.2, 1.6, z0=6, at=(${spindleOffsetX - 10.5}, 6, 0)) | mat("steel")
+`;
+
+/** Mill Mk III kit: two stripes, twin tanks and a turbine on the motor. */
+export const millKitThreeScript = `
+stripes = box(16.6, 22.6, 2.6, z0=0, at=[(${spindleOffsetX}, 0, 4), (${spindleOffsetX}, 0, -2)]) | mat("enamel")
+tanks = cyl(3.6, 20, z0=-14, at=[(${spindleOffsetX - 10.5}, 6, 0), (${spindleOffsetX - 10.5}, -6, 0)]) | mat("graphite")
+tank_caps = cyl(2.2, 1.6, z0=6, at=[(${spindleOffsetX - 10.5}, 6, 0), (${spindleOffsetX - 10.5}, -6, 0)]) | mat("steel")
+turbine = cyl(5.6, 5, z0=26, at=(${spindleOffsetX}, 0, 0)) | mat("dark_steel")
+turbine_cap = cyl(3, 2, z0=31, at=(${spindleOffsetX}, 0, 0)) | mat("steel")
+`;
+
+/**
+ * The foreman's desk, on the floor in front of Line 1 once a foreman is hired: a desk with a
+ * screen, a board of job cards, and a lamp the page lights while the foreman has started a job.
+ */
+export const foremanDeskScript = `
+mat_floor = box(96, 70, 1, z0=0) | bevel(vertical, 4, segs=3) | mat("graphite_soft")
+desk_top = box(64, 30, 3, z0=34, at=(0, -8, 0)) | bevel(vertical, 2, segs=2) | mat("wood")
+desk_legs = box(4, 26, 33, z0=1, at=[(-28, -8, 0), (28, -8, 0)]) | mat("graphite")
+screen = box(22, 1.4, 14, z0=41, at=(-12, -16, 0)) | mat("lamp_off")
+screen_stand = box(4, 3, 5, z0=37, at=(-12, -16.5, 0)) | mat("graphite")
+keyboard = box(16, 6, 1, z0=37, at=(-12, -4, 0)) | mat("graphite")
+board_posts = box(3, 3, 70, z0=1, at=[(-36, 26, 0), (36, 26, 0)]) | mat("enamel")
+board = box(78, 2, 38, z0=34, at=(0, 26, 0)) | mat("enamel")
+cards = box(11, 1, 8, z0=0, at=[(-26, 24.6, 58), (-12, 24.6, 58), (2, 24.6, 58), (-26, 24.6, 46), (-12, 24.6, 46)]) | mat("signal")
+cards_done = box(11, 1, 8, z0=0, at=[(16, 24.6, 58), (30, 24.6, 58), (16, 24.6, 46)]) | mat("tote")
+lamp_post = cyl(1, 20, z0=72, at=(36, 26, 0)) | mat("graphite")
+lamp = cyl(2.6, 4, z0=92, at=(36, 26, 0)) | mat("lamp_off")
+stool_seat = cyl(8, 3, segs=32, z0=22, at=(10, -30, 0)) | mat("signal")
+stool_leg = cyl(1.6, 21, z0=1, at=(10, -30, 0)) | mat("dark_steel")
+stool_foot = cyl(7, 1, segs=32, z0=1, at=(10, -30, 0)) | mat("graphite")
+`;
+
 /** Saw carriage. Pivots as the drill. */
 export const sawCarriageScript = `
 carriage = box(12, 16, 26, z0=-16, at=(${spindleOffsetX}, 0, 0)) | bevel(vertical, 2.4, segs=3) | mat("signal")

@@ -59,6 +59,8 @@ export interface Job {
   finishedAt?: number;
   /** Stock bought for the whole order when it started. */
   stockSpent: number;
+  /** Set when the foreman started this job, not the player. */
+  startedByForeman?: true;
 }
 
 export interface Line {
@@ -151,6 +153,26 @@ export function newGame(): GameState {
     coached: [],
     drafts: {},
   };
+}
+
+/**
+ * A shop read back from its saved text, or a new shop when there is none or it cannot be used.
+ * Fields added after the first release are filled in, so an older save keeps working without
+ * a new `saveVersion` (which would throw the player's shop away).
+ */
+export function restoreGame(saved: string | null): GameState {
+  if (!saved) return newGame();
+  try {
+    const state = JSON.parse(saved) as GameState;
+    if (state.version !== saveVersion || !Array.isArray(state.lines) || !Array.isArray(state.board)) return newGame();
+    state.drafts ??= {};
+    state.coached ??= [];
+    state.repeats ??= [];
+    state.deliveries ??= [];
+    return state;
+  } catch {
+    return newGame();
+  }
 }
 
 export function level(state: GameState): number {
@@ -450,7 +472,10 @@ function refillBoard(state: GameState): void {
 /** The foreman starts waiting repeat orders on idle lines that can run them. */
 function foremanStartsRepeats(state: GameState): void {
   if (!owns(state, 'foreman') || !state.board.some((order) => order.repeatCuts)) return;
-  for (const order of state.board.filter((o) => o.repeatCuts)) makeAgain(state, order.id);
+  for (const order of state.board.filter((o) => o.repeatCuts)) {
+    const result = makeAgain(state, order.id);
+    if (result.ok) state.lines[result.lineIndex]!.job!.startedByForeman = true;
+  }
 }
 
 /** Advances the game by `seconds`, in small steps so fast-forward keeps the same rules. */

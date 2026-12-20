@@ -37,6 +37,10 @@ function makePaperTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
 
 /** Device pixels drawn per frame at most: a full-screen window on a 15-inch Retina laptop. */
 const pixelBudget = 1440 * 900 * 4;
+/** Where the distance haze starts and ends when the camera is close, in centimetres. */
+const fogStart = 2600;
+const fogEnd = 5200;
+
 /** Frames slower than this (under 40 a second) for four seconds running lower the quality. */
 const slowFrameSeconds = 1 / 40;
 
@@ -71,7 +75,8 @@ export function createStage(container: HTMLElement): Stage {
 
   const scene = new THREE.Scene();
   scene.background = palette.paper.clone();
-  scene.fog = new THREE.Fog(palette.paper.clone(), 2600, 5200);
+  const fog = new THREE.Fog(palette.paper.clone(), fogStart, fogEnd);
+  scene.fog = fog;
 
   scene.environment = createStudioEnvironment(renderer);
   scene.environmentIntensity = 0.45;
@@ -283,6 +288,11 @@ export function createStage(container: HTMLElement): Stage {
       if (camera.position.distanceTo(framing.position) < 1) framing = null;
     }
     controls.update();
+    // The haze starts well behind what the camera looks at. A fixed start washed the whole shop
+    // out on a phone, where three lines only fit from 5,000 cm away.
+    const lookDistance = camera.position.distanceTo(controls.target);
+    fog.near = Math.max(fogStart, lookDistance * 2.1);
+    fog.far = Math.max(fogEnd, lookDistance * 4.2);
     for (const callback of onFrame) callback(seconds);
     if (!stage.hidden) composer.render();
   });

@@ -81,6 +81,8 @@ export class BenchPanel {
   private order: Order | null = null;
   private cuts: Cut[] = [];
   private history: Cut[][] = [];
+  /** Cuts taken back with Undo, newest last, until a new cut is made. */
+  private undone: Cut[][] = [];
   private tool: Tool = { kind: 'drill', diameter: 10 };
   private mirrorX = false;
   private mirrorY = false;
@@ -180,9 +182,11 @@ export class BenchPanel {
     ui.mirrorY.append(svg(icons.mirrorY), element('span', { class: 'tool-name' }, 'Mirror'));
     ui.undo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)' });
     ui.undo.append(svg(icons.undo), element('span', { class: 'tool-name' }, 'Undo'));
+    ui.redo = element('button', { type: 'button', class: 'tool', 'aria-label': 'Redo', title: 'Redo (Ctrl+Shift+Z)' });
+    ui.redo.append(svg(icons.redo), element('span', { class: 'tool-name' }, 'Redo'));
     ui.clear = element('button', { type: 'button', class: 'tool', 'aria-label': 'Clear all cuts', title: 'Clear all cuts' });
     ui.clear.append(svg(icons.clear), element('span', { class: 'tool-name' }, 'Clear'));
-    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.undo, ui.clear);
+    const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.undo, ui.redo, ui.clear);
     stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta);
 
     ui.title = element('h2', { id: 'bench-title', class: 'title-client' });
@@ -256,6 +260,7 @@ export class BenchPanel {
     ui.mirrorX!.addEventListener('click', () => this.toggleMirror('x'));
     ui.mirrorY!.addEventListener('click', () => this.toggleMirror('y'));
     ui.undo!.addEventListener('click', () => this.undo());
+    ui.redo!.addEventListener('click', () => this.redo());
     ui.clear!.addEventListener('click', () => {
       this.hooks.play('clear-cuts');
       this.setCuts([]);
@@ -273,9 +278,11 @@ export class BenchPanel {
       this.close();
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+    // Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo, as in drawing programs.
+    if ((event.metaKey || event.ctrlKey) && (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')) {
       event.preventDefault();
-      this.undo();
+      if (event.shiftKey || event.key.toLowerCase() === 'y') this.redo();
+      else this.undo();
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -290,6 +297,7 @@ export class BenchPanel {
   open(order: Order): void {
     this.order = order;
     this.history = [];
+    this.undone = [];
     this.measured = null;
     this.wasOverLimit = this.wasTooThin = null;
     this.makeBlocked = null;
@@ -371,6 +379,7 @@ export class BenchPanel {
     this.elements.mirrorX!.setAttribute('aria-pressed', String(this.mirrorX));
     this.elements.mirrorY!.setAttribute('aria-pressed', String(this.mirrorY));
     (this.elements.undo as HTMLButtonElement).disabled = this.history.length === 0;
+    (this.elements.redo as HTMLButtonElement).disabled = this.undone.length === 0;
     (this.elements.clear as HTMLButtonElement).disabled = this.cuts.length === 0;
   }
 
@@ -578,9 +587,11 @@ export class BenchPanel {
     this.setCuts([...this.cuts, ...fresh]);
   }
 
-  private setCuts(cuts: Cut[]): void {
+  private setCuts(cuts: Cut[], keepUndone = false): void {
     this.history.push(this.cuts);
     if (this.history.length > 60) this.history.shift();
+    // A new cut starts a new path: what was undone before it can no longer be redone.
+    if (!keepUndone) this.undone = [];
     this.cuts = cuts;
     this.saveDraft();
     this.evaluate();
@@ -591,10 +602,18 @@ export class BenchPanel {
     const previous = this.history.pop();
     if (!previous) return;
     this.hooks.play('undo');
+    this.undone.push(this.cuts);
     this.cuts = previous;
     this.saveDraft();
     this.evaluate();
     this.refresh();
+  }
+
+  private redo(): void {
+    const next = this.undone.pop();
+    if (!next) return;
+    this.hooks.play('undo');
+    this.setCuts(next, true);
   }
 
   private saveDraft(): void {
@@ -654,6 +673,7 @@ export class BenchPanel {
     if (key !== this.currentKey()) return;
     const previous = this.history.pop();
     this.cuts = previous ?? [];
+    this.undone = [];
     this.saveDraft();
     this.evaluateAgain = true;
     this.refresh();

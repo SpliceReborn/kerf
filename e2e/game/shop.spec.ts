@@ -30,3 +30,30 @@ test('Buying the 16 mm drill takes the money and unlocks the tool', { tag: ['@pl
   await page.getByRole('button', { name: 'Drill 16 mm' }).click();
   await expect(page.getByRole('button', { name: 'Drill 16 mm' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('A dot on "Shop" says something new can be bought', { tag: ['@plan-4.3'] }, async ({ page }) => {
+  const shopButton = page.getByRole('button', { name: 'Shop', exact: true });
+  await test.step('Step 1: no dot while the tour runs', async () => {
+    await expect(page.getByRole('region', { name: 'Tour' })).toBeVisible();
+    await expect(shopButton).not.toHaveClass(/has-news/);
+  });
+  await test.step('Step 2: skip the tour', async () => {
+    await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+    await expect(shopButton).toHaveClass(/has-news/);
+    await expect(shopButton).toHaveAccessibleDescription('Something new can be bought');
+  });
+  await test.step('Step 3: open and close the shop', async () => {
+    await shopButton.click();
+    await page.getByRole('button', { name: 'Close the shop' }).click();
+  });
+  await expect(shopButton).not.toHaveClass(/has-news/);
+  await expect(shopButton).toHaveAccessibleDescription('');
+});
+
+test('Escape closes the shop', { tag: ['@plan-4.4'] }, async ({ page }) => {
+  await page.getByRole('button', { name: 'Shop', exact: true }).click();
+  const shop = page.getByRole('complementary', { name: 'Shop' });
+  await expect(shop).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shop).toBeHidden();
+});

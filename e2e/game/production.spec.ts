@@ -47,3 +47,15 @@ test('A repeat order is made again with one click', { tag: ['@plan-3.2'] }, asyn
   await expect(waiting).toHaveCount(1);
   await expect(waiting).toBeDisabled();
 });
+
+test('The foreman starts a repeat order on an idle line, and says so', { tag: ['@plan-3.3'] }, async ({ page }) => {
+  await openShopWithoutTour(page);
+  await page.evaluate(() => (window as unknown as { kerf: { state(): { owned: string[] } } }).kerf.state().owned.push('foreman'));
+  await test.step('Step 1: a repeat order arrives', async () => {
+    await addRepeatOrders(page, 1);
+  });
+  await expect(page.getByText('The foreman started Line 1')).toBeVisible();
+  await expect(page.getByText('Halden Aero: 12 plates, as last time')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Orders' }).getByRole('img', { name: 'Repeat order' })).toHaveCount(0);
+  await expect(page.getByLabel('Line 1: 0 of 12 packed')).toBeVisible();
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, advanceWhileAway, buy, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, startJob, stockCostFor, type GameState } from './state.ts';
+import { advance, advanceWhileAway, buy, longestAwaySeconds, makeAgain, newGame, partSpacing, payoutFor, restoreGame, startJob, stockCostFor, type GameState } from './state.ts';
 import type { Cut } from './parts.ts';
 
 const fourHoles: Cut[] = [-17, 0, 17].map((x) => ({ kind: 'hole', x, y: 0, diameter: 10 }) as Cut);
@@ -157,4 +157,28 @@ test('time away is capped, and a long absence with the foreman and four lines is
   // Runs behind the opening title: it must not hold the page for long.
   assert.ok(milliseconds < 1500, `took ${milliseconds.toFixed(0)} ms`);
   console.log(`    ${longestAwaySeconds / 3600} hours away: ${milliseconds.toFixed(0)} ms, ${report.orders} orders`);
+});
+
+test('a save from before drafts, time away and the foreman mark still opens as the same shop', () => {
+  const state = newGame();
+  startFirstOrder(state);
+  advance(state, 20);
+  state.cash = 1234;
+  // What a save looked like on 19 Dec 2026: none of the fields added since.
+  const old = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+  delete old.drafts;
+  delete old.savedAt;
+  const restored = restoreGame(JSON.stringify(old));
+  assert.equal(restored.cash, 1234);
+  assert.equal(restored.lines[0]!.job?.order.id, 'order-first');
+  assert.deepEqual(restored.drafts, {});
+  // It keeps running, and time away is simply not worked through (there is no saved time).
+  advance(restored, 400);
+  assert.equal(restored.completedOrders, 1);
+});
+
+test('a save that cannot be read, or from another version, gives a new shop', () => {
+  assert.equal(restoreGame(null).cash, 600);
+  assert.equal(restoreGame('{not json').cash, 600);
+  assert.equal(restoreGame(JSON.stringify({ ...newGame(), version: 0, cash: 99 })).cash, 600);
 });

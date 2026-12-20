@@ -12,6 +12,13 @@ export type ModelName =
   | 'drillQuill'
   | 'millCarriage'
   | 'millQuill'
+  | 'tierBandsTwo'
+  | 'tierBandsThree'
+  | 'drillKitTwo'
+  | 'drillKitThree'
+  | 'millKitTwo'
+  | 'millKitThree'
+  | 'foremanDesk'
   | 'sawCarriage'
   | 'sawArm'
   | 'sawBlade'
@@ -41,6 +48,13 @@ export const scripts: Record<ModelName, string> = {
   drillQuill: models.drillQuillScript,
   millCarriage: models.millCarriageScript,
   millQuill: models.millQuillScript,
+  tierBandsTwo: models.tierBandsTwoScript,
+  tierBandsThree: models.tierBandsThreeScript,
+  drillKitTwo: models.drillKitTwoScript,
+  drillKitThree: models.drillKitThreeScript,
+  millKitTwo: models.millKitTwoScript,
+  millKitThree: models.millKitThreeScript,
+  foremanDesk: models.foremanDeskScript,
   sawCarriage: models.sawCarriageScript,
   sawArm: models.sawArmScript,
   sawBlade: models.sawBladeScript,

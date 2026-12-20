@@ -6,7 +6,7 @@ solid and measures its weight and thinnest wall; your line carves every copy liv
 ships it. Lighter parts earn a bonus per gram, more cutting costs machine time.
 
 Nothing in the game is a drawn or modelled asset: Sculta builds every machine, belt, truck and
-part in the browser when the page loads (23 models in under 100 ms of engine time).
+part in the browser when the page loads (30 models in under 200 ms of engine time).
 
 Nothing is recorded either: the browser draws all 25 sound effects, the six machine sounds and
 the music from oscillators and filtered noise when the page loads (about 100 ms). Music files
@@ -34,7 +34,14 @@ npm run build        # static site in dist/
    Sculta's measurement, the time per part (the slowest machine sets the pace) and the profit.
 4. Make it on a line. Deliver on time for reputation; levels unlock the mill, bigger drills,
    more lines, harder metals and the foreman.
-5. Sound starts with your first click. "Settings" (the gear) has the switches and the volume;
+5. A client who was happy comes back with a repeat order: "Make again" under its card starts
+   it with the cuts it had, without the bench. Once hired, the foreman does that for you.
+6. The shop keeps working while Kerf is closed or its tab is hidden: at normal speed, for two
+   hours at most. A dialog says what it delivered when you come back.
+7. Keys: Space pauses and starts again; Escape closes the bench, the shop and "Settings";
+   on the bench Ctrl+Z undoes and Ctrl+Shift+Z redoes. "Reset view" (shown once you move the
+   camera) puts the whole shop back in view.
+8. Sound starts with your first click. "Settings" (the gear) has the switches and the volume;
    M turns all sound off and on. Zoom in on a machine to hear it up close.
 
 To hear every sound on its own, open http://localhost:4380/sounds.html on the dev server.

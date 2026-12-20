@@ -5,7 +5,7 @@ import { createStage } from './render/stage.ts';
 import { buildLibrary } from './render/model-library.ts';
 import { FactoryView } from './render/factory-view.ts';
 import { runSculta, scultaStatistics } from './sculta/client.ts';
-import { advance, advanceWhileAway, newGame, saveVersion, shortestAwaySeconds, type AwayReport, type GameState } from './game/state.ts';
+import { advance, advanceWhileAway, newGame, restoreGame, shortestAwaySeconds, type AwayReport, type GameState } from './game/state.ts';
 import { BenchPanel } from './ui/bench-panel.ts';
 import { FloorInterface, type Speed } from './ui/floor-interface.ts';
 import { element } from './ui/dom.ts';
@@ -17,13 +17,9 @@ const saveKey = 'kerf-save';
 
 function loadGame(): GameState {
   try {
-    const saved = localStorage.getItem(saveKey);
-    if (!saved) return newGame();
-    const state = JSON.parse(saved) as GameState;
-    if (state.version !== saveVersion) return newGame();
-    state.drafts ??= {};
-    return state;
+    return restoreGame(localStorage.getItem(saveKey));
   } catch {
+    // Storage is blocked (private browsing): play without a save.
     return newGame();
   }
 }
@@ -102,7 +98,10 @@ export async function startApp(): Promise<void> {
 
   let speed: Speed = 1;
   let lastCameraTouch = 0;
-  stage.controls.addEventListener('start', () => (lastCameraTouch = performance.now()));
+  stage.controls.addEventListener('start', () => {
+    lastCameraTouch = performance.now();
+    floor.showResetView(true);
+  });
   const floor = new FloorInterface(state, factory, {
     openOrder: (order) => {
       bench.open(order);
@@ -114,6 +113,7 @@ export async function startApp(): Promise<void> {
       if (purchase.kind === 'upgrade' && purchase.id.startsWith('line-')) factory.frameOwned(state.lines.length);
       saveGame(state);
     },
+    resetView: () => factory.frameOwned(state.lines.length),
     madeAgain: () => {
       tour.orderStarted();
       saveGame(state);
@@ -149,6 +149,19 @@ export async function startApp(): Promise<void> {
     const on = !sound.currentSettings().sound;
     sound.change({ sound: on });
     floor.toast(on ? 'Sound on' : 'Sound off', on ? 'Press M to turn it off' : 'Press M to turn it back on', 'info');
+  });
+  // Space pauses and starts the shop again, as it does a video; Escape closes the shop panel.
+  window.addEventListener('keydown', (event) => {
+    if (bench.isOpen() || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape' && floor.shopIsOpen()) {
+      floor.toggleShop(false);
+      return;
+    }
+    // On a button, a switch or the volume slider, Space keeps its usual meaning.
+    if (event.key !== ' ' || (event.target instanceof Element && event.target.closest('button, input, select, textarea, a'))) return;
+    event.preventDefault();
+    floor.togglePause();
   });
   const bench = new BenchPanel(state, factory.store, {
     started: (lineIndex) => {

@@ -16,6 +16,8 @@ export const icons = {
   mirrorX: wrap('<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4"/>'),
   mirrorY: wrap('<path d="M3 12h18" stroke-dasharray="2 2.5"/><path d="M8 8.5l4-4 4 4M8 15.5l4 4 4-4"/>'),
   undo: wrap('<path d="M9 5 4 10l5 5"/><path d="M4 10h11a5 5 0 0 1 0 10h-3"/>'),
+  redo: wrap('<path d="m15 5 5 5-5 5"/><path d="M20 10H9a5 5 0 0 0 0 10h3"/>'),
+  target: wrap('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>'),
   clear: wrap('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
   drawing: wrap('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 15h18M14 15v5M7 8h6M7 11h4"/>'),
   close: wrap('<path d="M6 6l12 12M18 6 6 18"/>'),

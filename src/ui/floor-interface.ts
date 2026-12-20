@@ -22,6 +22,8 @@ export interface FloorHooks {
   bought(purchase: Purchase): void;
   /** A repeat order started from the board, without the bench. */
   madeAgain(lineIndex: number): void;
+  /** "Reset view": put the camera back over the lines the shop owns. */
+  resetView(): void;
   shopOpened(): void;
   /** Sound choices, the tour and a new shop: everything behind the "Settings" button. */
   settings: Omit<SettingsHooks, 'opened'>;
@@ -68,6 +70,16 @@ export class FloorInterface {
   private orderCards = new Map<string, HTMLElement>();
   /** "Make again" under each repeat order, by order id. */
   private makeAgainButtons = new Map<string, { order: Order; button: HTMLButtonElement; label: HTMLElement }>();
+  /** Shown once the player has moved the camera: one click puts the whole shop back in view. */
+  private resetViewButton = element('button', { type: 'button', class: 'reset-view', hidden: true }, svg(icons.target), 'Reset view');
+  /** The cash figure rolls to its new value; this is what is on screen now. */
+  private shownCash: number;
+  private speed: Speed = 1;
+  private speedBeforePause: Speed = 1;
+  /** Offers the player could afford when the shop was last open: only newer ones light the dot. */
+  private offersSeen = new Set<string>();
+  /** Jobs the foreman started that have already been announced, by order id. */
+  private foremanJobsSeen = new Set<string>();
   private awayDialog = element('dialog', { class: 'away', 'aria-labelledby': 'away-title' });
   /** Parts of the floor the tour points at or sits beside. */
   readonly controls: HTMLElement;
@@ -85,6 +97,8 @@ export class FloorInterface {
     this.hooks = hooks;
     this.seenDeliveries = state.completedOrders;
     this.lastLevel = level(state);
+    this.shownCash = state.cash;
+    this.noteForemanJobs(false);
 
     const brand = element('div', { class: 'brand' }, element('span', { class: 'wordmark' }, 'KERF'), element('span', { class: 'tagline' }, 'machine shop'));
     const cashBlock = element('div', { class: 'cash' }, element('span', { class: 'cash-label' }, 'Cash'), this.cash);
@@ -107,11 +121,7 @@ export class FloorInterface {
     for (const [speed, label, icon] of speedChoices) {
       const button = element('button', { type: 'button', role: 'radio', class: 'speed', 'aria-label': label, 'aria-checked': String(speed === 1), title: label });
       button.append(svg(icon));
-      button.addEventListener('click', () => {
-        this.setSpeed(speed);
-        hooks.speedChanged(speed);
-        hooks.play('speed-change', { rate: speedNote[speed] });
-      });
+      button.addEventListener('click', () => this.chooseSpeed(speed));
       this.speedButtons.set(speed, button);
       speeds.append(button);
     }
@@ -124,6 +134,17 @@ export class FloorInterface {
     this.coachTip = element('span', { class: 'coach-tip', hidden: true }, 'Start here: open this order');
     const boardSection = element('section', { class: 'board', 'aria-labelledby': 'board-title' }, element('h2', { id: 'board-title' }, 'Orders', this.coachTip), this.board);
     this.boardSection = boardSection;
+    this.resetViewButton.addEventListener('click', () => {
+      hooks.resetView();
+      this.showResetView(false);
+    });
+    boardSection.append(this.resetViewButton);
+    this.shop.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      this.toggleShop(false);
+      this.shopButton.focus();
+    });
     this.root.append(this.labels, this.floaters, hud, this.controls, boardSection, this.shop, this.settings.root, this.toasts, this.credit, this.awayDialog);
   }
 
@@ -131,11 +152,36 @@ export class FloorInterface {
     this.state = state;
     this.seenDeliveries = state.completedOrders;
     this.lastLevel = level(state);
+    this.shownCash = state.cash;
+    this.offersSeen.clear();
+    this.foremanJobsSeen.clear();
+    this.noteForemanJobs(false);
     this.boardKey = this.shopKey = this.labelKey = '';
   }
 
   setSpeed(speed: Speed): void {
+    if (speed !== 0) this.speedBeforePause = speed;
+    this.speed = speed;
     for (const [value, button] of this.speedButtons) button.setAttribute('aria-checked', String(value === speed));
+  }
+
+  private chooseSpeed(speed: Speed): void {
+    this.setSpeed(speed);
+    this.hooks.speedChanged(speed);
+    this.hooks.play('speed-change', { rate: speedNote[speed] });
+  }
+
+  /** The Space key: pause, and back to the speed that ran before. */
+  togglePause(): void {
+    this.chooseSpeed(this.speed === 0 ? this.speedBeforePause : 0);
+  }
+
+  shopIsOpen(): boolean {
+    return !this.shop.hidden;
+  }
+
+  showResetView(show: boolean): void {
+    this.resetViewButton.hidden = !show;
   }
 
   toggleShop(open?: boolean): void {
@@ -156,7 +202,6 @@ export class FloorInterface {
   /** Text and lists: called a few times a second. */
   refresh(): void {
     const state = this.state;
-    this.cash.textContent = money(state.cash);
     const currentLevel = level(state);
     const next = reputationForNextLevel(state.reputation);
     this.levelNumber.textContent = String(currentLevel);
@@ -164,7 +209,9 @@ export class FloorInterface {
     this.levelText.parentElement!.title = next ? `Reputation ${state.reputation} of ${next.to} for level ${currentLevel + 1}` : `Reputation ${state.reputation}`;
     this.refreshBoard();
     if (!this.shop.hidden) this.refreshShop();
+    this.refreshShopDot();
     this.announceDeliveries();
+    this.noteForemanJobs(true);
     if (currentLevel > this.lastLevel) {
       const unlocked = upgrades.filter((u) => u.level === currentLevel).map((u) => u.title);
       if (currentLevel === millLevel) unlocked.unshift('Mill');
@@ -196,7 +243,11 @@ export class FloorInterface {
     this.refreshMakeAgain();
     for (const order of state.board) {
       const bar = this.expiryBars.get(order.id);
-      if (bar) bar.style.width = `${Math.max(0, Math.min(100, ((order.expiresAt - state.time) / 360) * 100))}%`;
+      if (!bar) continue;
+      const left = order.expiresAt - state.time;
+      bar.style.width = `${Math.max(0, Math.min(100, (left / 360) * 100))}%`;
+      // The last minute on the board: the bar turns orange.
+      bar.classList.toggle('soon', left < 60);
     }
   }
 
@@ -364,9 +415,54 @@ export class FloorInterface {
     );
   }
 
+  /** What can be bought right now: unlocked by level and within the cash. */
+  private affordableOffers(): string[] {
+    const state = this.state;
+    const purchases: Purchase[] = [
+      ...upgrades.map((upgrade): Purchase => ({ kind: 'upgrade', id: upgrade.id })),
+      ...state.lines.flatMap((line): Purchase[] => [
+        { kind: 'mill', lineIndex: line.index },
+        { kind: 'tier', lineIndex: line.index, machine: 'drill' },
+        { kind: 'tier', lineIndex: line.index, machine: 'mill' },
+      ]),
+    ];
+    return purchases.flatMap((purchase) => {
+      const offer = offerFor(state, purchase);
+      if (!offer || level(state) < offer.level || state.cash < offer.price) return [];
+      return [`${JSON.stringify(purchase)}:${offer.price}`];
+    });
+  }
+
+  /**
+   * A dot on "Shop" when something new can be bought. It clears when the shop opens, and stays
+   * away during the tour, which points at the shop itself when the time comes.
+   */
+  private refreshShopDot(): void {
+    const offers = this.affordableOffers();
+    if (!this.shop.hidden) this.offersSeen = new Set(offers);
+    const fresh = this.shop.hidden && !tourIsRunning(this.state) && offers.some((offer) => !this.offersSeen.has(offer));
+    if (fresh === this.shopButton.classList.contains('has-news')) return;
+    this.shopButton.classList.toggle('has-news', fresh);
+    if (fresh) this.shopButton.setAttribute('aria-description', 'Something new can be bought');
+    else this.shopButton.removeAttribute('aria-description');
+  }
+
+  /** Rolls the cash figure to its new value over about half a second. Call every frame. */
+  private rollCash(): void {
+    const target = this.state.cash;
+    if (this.shownCash !== target) {
+      const gap = target - this.shownCash;
+      // A fifth of the way each frame, and the last dollar in one step.
+      this.shownCash = Math.abs(gap) < 1 ? target : this.shownCash + gap * 0.2;
+    }
+    const text = money(this.shownCash);
+    if (this.cash.textContent !== text) this.cash.textContent = text;
+  }
+
   /** Labels pinned to lines: what each line is making, or what it costs to build. */
   placeLabels(): void {
     const state = this.state;
+    this.rollCash();
     // Rebuilt only when what the labels offer changes; counts and times are written in place.
     const key = JSON.stringify([state.lines.map((l) => [l.index, l.hasMill, l.job?.order.id]), level(state)]);
     if (key !== this.labelKey) {
@@ -440,6 +536,20 @@ export class FloorInterface {
     );
     button.addEventListener('click', () => this.attemptBuy(purchase, text, button));
     return button;
+  }
+
+  /** A line that starts by itself needs a word: the foreman says which order it took. */
+  private noteForemanJobs(announce: boolean): void {
+    const running = new Set<string>();
+    for (const line of this.state.lines) {
+      const job = line.job;
+      if (!job?.startedByForeman) continue;
+      running.add(job.order.id);
+      if (this.foremanJobsSeen.has(job.order.id) || !announce) continue;
+      const client = clients[job.order.clientIndex]!;
+      this.toast(`The foreman started Line ${line.index + 1}`, `${client.name}: ${plural(job.order.quantity, job.order.shape)}, as last time`, 'info');
+    }
+    this.foremanJobsSeen = running;
   }
 
   private announceDeliveries(): void {

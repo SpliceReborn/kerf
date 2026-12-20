@@ -4,8 +4,8 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 
 ## What works (19 Dec 2026)
 
-- Sculta builds the whole factory in the browser at load: 23 models, 80 parts, about 8,200
-  triangles, under 100 ms of engine time.
+- Sculta builds the whole factory in the browser at load: 30 models, 113 parts, about 10,900
+  triangles, 90 to 180 ms of engine time (23 models and 8,200 triangles before 21 Dec 2026).
 - Bench: 6 and 10 mm drills from the start; 16 mm drill, 24 mm hole saw, pocket, slot and
   isogrid (up and down) as unlocks; mirror left-right and top-bottom; undo; clear; keyboard
   aiming (arrow keys, Enter, Delete); a client drawing Sculta dimensions in four views.
@@ -21,6 +21,39 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   `tour-*` flags in `state.coached`. "Show the tour" (the ? button) starts it again.
 - Speed (20 Dec 2026): the floor holds 60 fps on an M2 at full Retina size, 4 busy lines at 4x
   included; it ran at 20 before. Frames take about 11 ms (46 before).
+
+## Added on 21 Dec 2026
+
+- **Thin walls are measured exactly.** Sculta's wall analysis (`features().wall_thickness`)
+  samples about 120 points and can miss a wall: it said 5.0 mm for a 2 mm wall between two
+  holes once a third hole was added. The thinnest wall is now the smaller of that analysis
+  and Sculta's exact distance, `clearance(a, b)`, between separate openings
+  (`src/sculta/measure.ts`, one rule for the worker and the Node tests).
+  `wallCheck` in `src/game/parts.ts` only chooses which pairs to ask about: overlapping cuts
+  are one opening, a cut through the edge joins the space around the blank, and the four
+  thinnest pairs by its own estimate are sent. Cost: about 4 ms a bench click.
+  The project rule "thinnest wall from its wall analysis" in `CLAUDE.md` is now incomplete;
+  the file is Darren's to change.
+- **Make again.** A repeat order carries "Make again on Line N" under its card
+  (`lineForRepeat`, `makeAgain` in `state.ts`; the foreman uses the same rule).
+- **Time away.** `advanceWhileAway` runs the shop at normal speed for the time since the last
+  save (`savedAt` in the save) or since the tab was hidden: 30 seconds at least, two hours at
+  most (about 0.2 s to work through). A dialog reports deliveries. Nothing is worked through
+  while paused in a hidden tab.
+- **Saves.** `restoreGame` fills in fields added since the first release. Never raise
+  `saveVersion` for a new optional field: that throws the player's shop away.
+- **On the floor.** Mk II and Mk III drills and mills wear orange bands on the bridge (one
+  pair, two pairs) and a kit on the head. The foreman's desk stands in front of Line 1 once
+  hired; its lamp is green while a job the foreman started runs, and a message names the line.
+- **Small helps.** Redo on the bench (Ctrl+Shift+Z, Ctrl+Y); "Reset view" once the camera is
+  moved; a dot on "Shop" when something new can be bought (not during the tour); Space pauses
+  and starts again; Escape closes the shop; the cash figure rolls to its new value; an order
+  in its last minute on the board gets an orange bar.
+- **Haze follows the camera.** The fixed haze washed the shop out on a phone with three
+  lines (the camera stands 5,000 cm away there). `stage.ts` now starts it at 2.1 times the
+  viewing distance.
+- **Look runs repaired.** `growth-capture` drilled a 6 mm hole grid with the 10 mm drill, and
+  its triangles left a 0.5 mm wall that the old measurement let through.
 
 ## Sound (20 Dec 2026)
 
@@ -76,8 +109,11 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - `src/game/orders.test.ts`: 49 orders across levels 1 to 7 and every metal can be met with a
   grid of 6 or 10 mm holes; each untouched blank meets its own minimum wall.
 - `src/models/station-models.test.ts`: every factory model builds in strict mode.
-- `e2e/game/plan.md`: 17 scenarios, passing on laptop and phone sizes; section 5 (the tour)
-  reviewed by Darren on 20 Dec 2026.
+- `e2e/game/plan.md`: 37 scenarios on 21 Dec 2026, passing on laptop and phone sizes;
+  section 5 (the tour) reviewed by Darren on 20 Dec 2026, the rest not yet.
+- `src/game/parts.test.ts`: the exact wall measurement (the three-hole case the sampled
+  analysis misses, overlapping holes as one opening, a hole near and through the edge).
+- `src/game/state.test.ts`: making again, time away and its cost, an older save still opening.
 - `e2e/performance/plan.md`: four speed checks, opt-in; they fail on the code before 20 Dec 2026
   (frames of 50 to 117 ms) and pass now.
 
@@ -89,14 +125,12 @@ level 7 at 89, no late deliveries.
 
 ## Ideas not built
 
-Visible differences between machine tiers; the foreman's work shown on the floor; a
-one-tap repeat order on the board; progress while the game is closed.
+All four ideas listed here before 21 Dec 2026 are built (see "Added on 21 Dec 2026").
 
 ## Known layout issue
 
-- At 360 px wide (small phones) the top-right controls overlap the cash and level panel by
-  19 px. It was 22 px before 20 Dec 2026; at 390 px and wider it is clear. To make room for
-  "Show the tour", the Shop button shows only its bag on phones.
+- None at 360 px now: the look run of 21 Dec 2026 shows the cash panel and the controls clear
+  of each other with "$600". With six-digit cash they may still touch at 360 px (not checked).
 
 ## Gotchas
 

@@ -207,6 +207,31 @@ The specs in this folder automate them.
 - "Drill 10 mm" is the chosen tool, and "Mirror left to right" and "Mirror top to bottom" are
   off
 
+### 2.7 Undo takes a cut back and Redo puts it back
+
+- **Source:** KAI's decision, 21 Dec 2026: the bench had Undo without Redo, which drawing
+  programs pair. Keys: Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo
+- **Starting state:** a new shop, the Halden Aero order open on the bench
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Look at the editing tools, bottom left.
+   - Expected: "Undo" and "Redo" are both disabled
+2. With "Drill 10 mm" chosen, click the centre of the plate.
+   - Expected: "Weight" shows "69.9 g", "Undo" is enabled and "Redo" is disabled
+3. Click "Undo".
+   - Expected: "Weight" shows "71.1 g" and "Redo" is enabled
+4. Click "Redo".
+   - Expected: "Weight" shows "69.9 g" and "Redo" is disabled
+5. Click "Undo", then click the plate 17 mm left of centre.
+
+**Expected**
+
+- "Weight" shows "69.9 g" and "Redo" is disabled: a new cut ends what could be redone
+
 ## 3. Production and payment
 
 - **Related to:** Making an order
@@ -261,6 +286,28 @@ The specs in this folder automate them.
 
 - Under the other repeat order the button now reads "Every line is busy" and is disabled
 
+### 3.3 The foreman starts a repeat order on an idle line, and says so
+
+- **Source:** KAI's decision, 21 Dec 2026, from the idea "the foreman's work shown on the
+  floor": a line that starts by itself needs a word. On the floor, the foreman's desk stands
+  in front of Line 1 once hired, and its lamp is green while a job the foreman started runs
+  (judged by eye, `e2e/look`)
+- **Starting state:** a new shop with the tour skipped and a foreman hired (the spec hires
+  the foreman through the game's test handle)
+- **Writes data:** No
+- **Automated:** `production.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. A repeat order from Halden Aero, for 12 plates, arrives on the board (the spec puts it
+   there, as in 3.2).
+
+**Expected**
+
+- A message says "The foreman started Line 1" and "Halden Aero: 12 plates, as last time"
+- The order leaves the board and the label over Line 1 shows "0/12"
+
 ## 4. The shop
 
 - **Related to:** Growing the shop
@@ -300,6 +347,46 @@ The specs in this folder automate them.
 **Expected**
 
 - On the bench, "Drill 16 mm" can be chosen
+
+### 4.3 A dot on "Shop" says something new can be bought
+
+- **Source:** KAI's decision, 21 Dec 2026: nothing told the player that a payment had put a
+  new machine within reach. The dot stays away during the tour, which points at the shop
+  itself at step 8
+- **Starting state:** a new shop (level 1, $600: the 16 mm drill at $450 can be bought), the
+  tour running
+- **Writes data:** No
+- **Automated:** `shop.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Look at "Shop" while the tour card shows.
+   - Expected: no dot
+2. Click "Skip tour".
+   - Expected: an orange dot shows on the corner of "Shop", described to screen readers as
+     "Something new can be bought"
+3. Click "Shop", then "Close the shop".
+
+**Expected**
+
+- The dot is gone, and stays gone until something else comes within reach
+
+### 4.4 Escape closes the shop
+
+- **Source:** KAI's decision, 21 Dec 2026: "Settings" and the bench already close with Escape
+- **Starting state:** a new shop
+- **Writes data:** No
+- **Automated:** `shop.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Shop", then press Escape.
+
+**Expected**
+
+- The shop panel closes
 
 ## 5. The guided tour
 
@@ -743,3 +830,50 @@ shop keeps them.
 **Expected**
 
 - The music and the machines are heard again
+
+## 7. Keys and the view
+
+- **Related to:** Running the shop
+
+### 7.1 Space pauses the shop and starts it again at the speed it had
+
+- **Source:** KAI's decision, 21 Dec 2026: Space pauses a video, and players reach for it.
+  On a button, a switch or the volume slider Space keeps its usual meaning; on the bench it
+  does nothing
+- **Starting state:** a new shop with the tour skipped
+- **Writes data:** No
+- **Automated:** `keys.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Four times speed", click an empty part of the floor, then press Space.
+   - Expected: "Pause" is the chosen speed
+2. Press Space again.
+
+**Expected**
+
+- "Four times speed" is the chosen speed again
+
+### 7.2 "Reset view" appears once the camera is moved, and puts the shop back in view
+
+- **Source:** KAI's decision, 21 Dec 2026: after dragging or zooming there was no way back to
+  the opening view short of reloading
+- **Starting state:** a new shop with the tour skipped
+- **Writes data:** No
+- **Automated:** `keys.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Look at the floor before touching it.
+   - Expected: there is no "Reset view" button
+2. Drag the floor a hand's width to the right.
+   - Expected: the label over Line 1 moves with it, and the button "Reset view" appears
+     (bottom right on a laptop, on the board's top edge on a phone)
+3. Click "Reset view".
+
+**Expected**
+
+- The label over Line 1 glides back to where it was, and the button is gone
+

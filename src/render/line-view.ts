@@ -19,7 +19,7 @@ import {
   tipRestHeight,
   toteFloor,
 } from '../models/station-models.ts';
-import { cutOutline, plungeSteps, type Cut } from '../game/parts.ts';
+import { cutOutline, plungeSteps, type Cut, type Tier } from '../game/parts.ts';
 import { bounds, type Point } from '../game/shapes.ts';
 import { stationOrder, stationPositions, truckSeconds, type Job, type Line, type PartOnLine } from '../game/state.ts';
 import {
@@ -156,6 +156,8 @@ class Gantry {
   readonly blade?: THREE.Group;
   private lamps: Record<'red' | 'amber' | 'green', THREE.Mesh>;
   private screen?: THREE.Mesh;
+  /** What a Mk II and a Mk III machine wear: bands on the bridge and a kit on the head. */
+  private tierParts: Array<{ tier: Tier; parts: THREE.Group[] }> = [];
 
   constructor(library: ModelLibrary, kind: 'saw' | 'drill' | 'mill', x: number) {
     const frame = library.copy('gantry');
@@ -178,12 +180,27 @@ class Gantry {
       this.blade.position.set(sawAxle.x, sawAxle.z, 0);
       this.quill.add(this.blade);
     }
+    if (kind !== 'saw') {
+      const kits: Record<'drill' | 'mill', [ModelName, ModelName]> = { drill: ['drillKitTwo', 'drillKitThree'], mill: ['millKitTwo', 'millKitThree'] };
+      ([2, 3] as const).forEach((tier, index) => {
+        const bands = library.copy(tier === 2 ? 'tierBandsTwo' : 'tierBandsThree');
+        const kit = library.copy(kits[kind][index]!);
+        this.bridge.add(bands);
+        this.carriage.add(kit);
+        this.tierParts.push({ tier, parts: [bands, kit] });
+      });
+      this.showTier(1);
+    }
     this.group.add(frame, this.bridge);
     this.group.position.x = x;
     const find = (name: string) => frame.getObjectByName(name) as THREE.Mesh;
     this.lamps = { red: find('lamp_red'), amber: find('lamp_amber'), green: find('lamp_green') };
     this.screen = find('screen');
     this.park(1);
+  }
+
+  showTier(tier: Tier): void {
+    for (const entry of this.tierParts) for (const part of entry.parts) part.visible = entry.tier === tier;
   }
 
   /** Puts the spindle over a point in line coordinates, with the tip at a height. */
@@ -360,6 +377,8 @@ export class LineView {
   update(line: Line | null, time: number, seconds: number, stages: PartStages | null, finished: THREE.BufferGeometry | undefined): void {
     this.setOwned(line !== null, line?.hasMill ?? false);
     if (!line) return;
+    this.drill.showTier(line.drillTier);
+    this.mill.showTier(line.millTier);
     const job = line.job;
     const material = job ? stockMaterials[job.order.blank.material] : stockMaterials.aluminium;
     for (const sheet of this.stockSheets) sheet.material = material;

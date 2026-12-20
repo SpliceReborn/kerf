@@ -89,3 +89,37 @@ test('Opening the bench starts with the 10 mm drill and mirroring off', { tag: [
   await pressed('Mirror left to right').toHaveAttribute('aria-pressed', 'false');
   await pressed('Mirror top to bottom').toHaveAttribute('aria-pressed', 'false');
 });
+
+test('Undo takes a cut back and Redo puts it back', { tag: ['@plan-2.7'] }, async ({ page }) => {
+  await openFirstOrder(page);
+  const weight = page.getByLabel('Weight', { exact: true });
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const redo = page.getByRole('button', { name: 'Redo' });
+  await test.step('Step 1: nothing to undo or redo yet', async () => {
+    await expect(undo).toBeDisabled();
+    await expect(redo).toBeDisabled();
+  });
+  await test.step('Step 2: drill the centre', async () => {
+    await clickPart(page, 0, 0);
+    await expect(weight).toHaveText('69.9 g');
+    await expect(undo).toBeEnabled();
+    await expect(redo).toBeDisabled();
+  });
+  await test.step('Step 3: Undo', async () => {
+    await undo.click();
+    await expect(weight).toHaveText('71.1 g');
+    await expect(redo).toBeEnabled();
+  });
+  await test.step('Step 4: Redo', async () => {
+    await redo.click();
+    await expect(weight).toHaveText('69.9 g');
+    await expect(redo).toBeDisabled();
+  });
+  await test.step('Step 5: Undo, then a new cut', async () => {
+    await undo.click();
+    await expect(weight).toHaveText('71.1 g');
+    await clickPart(page, -17, 0);
+  });
+  await expect(weight).toHaveText('69.9 g');
+  await expect(redo).toBeDisabled();
+});
