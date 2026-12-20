@@ -5,7 +5,7 @@ production and payment, the shop, the guided tour, and sound and settings. Darre
 design on 19 Dec 2026, so these scenarios record KAI's design decisions. Darren reviewed
 section 5 on 20 Dec 2026 (5.7 changed and 5.8 was added after that); sections 1 to 4 and 6 are
 not reviewed yet.
-Wall figures changed on 21 Dec 2026 (2.1, 2.3, 5.8): the thinnest wall is now the smaller of
+Wall figures changed on 20 Dec 2026 (2.1, 2.3, 5.8): the thinnest wall is now the smaller of
 Sculta's sampled wall analysis and Sculta's exact distance between openings, because the
 sampled analysis alone showed "5.0 mm" for a 2 mm wall.
 The specs in this folder automate them.
@@ -64,7 +64,7 @@ The specs in this folder automate them.
 
 ### 1.3 After ten minutes away the shop has finished the order and says so
 
-- **Source:** KAI's decision, 21 Dec 2026, from the idea "progress while the game is closed".
+- **Source:** KAI's decision, 20 Dec 2026, from the idea "progress while the game is closed".
   The shop runs at normal speed for the time away, two hours at most, with the same rules as
   play. Less than 30 seconds away changes nothing (1.2)
 - **Starting state:** a new shop, Line 1 making the Halden Aero order (as in 3.1, steps 1-3)
@@ -209,7 +209,7 @@ The specs in this folder automate them.
 
 ### 2.7 Undo takes a cut back and Redo puts it back
 
-- **Source:** KAI's decision, 21 Dec 2026: the bench had Undo without Redo, which drawing
+- **Source:** KAI's decision, 20 Dec 2026: the bench had Undo without Redo, which drawing
   programs pair. Keys: Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo
 - **Starting state:** a new shop, the Halden Aero order open on the bench
 - **Writes data:** No
@@ -262,7 +262,7 @@ The specs in this folder automate them.
 
 ### 3.2 A repeat order is made again with one click
 
-- **Source:** KAI's decision, 21 Dec 2026, from the idea "a one-tap make again on repeat
+- **Source:** KAI's decision, 20 Dec 2026, from the idea "a one-tap make again on repeat
   orders". A repeat order keeps the cuts and the weight it was made with, so it can start
   without the bench. Clicking the card itself still opens the bench, to change the cuts
 - **Starting state:** a new shop with the tour skipped, and two repeat orders from Halden Aero
@@ -288,7 +288,7 @@ The specs in this folder automate them.
 
 ### 3.3 The foreman starts a repeat order on an idle line, and says so
 
-- **Source:** KAI's decision, 21 Dec 2026, from the idea "the foreman's work shown on the
+- **Source:** KAI's decision, 20 Dec 2026, from the idea "the foreman's work shown on the
   floor": a line that starts by itself needs a word. On the floor, the foreman's desk stands
   in front of Line 1 once hired, and its lamp is green while a job the foreman started runs
   (judged by eye, `e2e/look`)
@@ -350,7 +350,7 @@ The specs in this folder automate them.
 
 ### 4.3 A dot on "Shop" says something new can be bought
 
-- **Source:** KAI's decision, 21 Dec 2026: nothing told the player that a payment had put a
+- **Source:** KAI's decision, 20 Dec 2026: nothing told the player that a payment had put a
   new machine within reach. The dot stays away during the tour, which points at the shop
   itself at step 8
 - **Starting state:** a new shop (level 1, $600: the 16 mm drill at $450 can be bought), the
@@ -374,7 +374,7 @@ The specs in this folder automate them.
 
 ### 4.4 Escape closes the shop
 
-- **Source:** KAI's decision, 21 Dec 2026: "Settings" and the bench already close with Escape
+- **Source:** KAI's decision, 20 Dec 2026: "Settings" and the bench already close with Escape
 - **Starting state:** a new shop
 - **Writes data:** No
 - **Automated:** `shop.spec.ts`
@@ -837,7 +837,7 @@ shop keeps them.
 
 ### 7.1 Space pauses the shop and starts it again at the speed it had
 
-- **Source:** KAI's decision, 21 Dec 2026: Space pauses a video, and players reach for it.
+- **Source:** KAI's decision, 20 Dec 2026: Space pauses a video, and players reach for it.
   On a button, a switch or the volume slider Space keeps its usual meaning; on the bench it
   does nothing
 - **Starting state:** a new shop with the tour skipped
@@ -857,7 +857,7 @@ shop keeps them.
 
 ### 7.2 "Reset view" appears once the camera is moved, and puts the shop back in view
 
-- **Source:** KAI's decision, 21 Dec 2026: after dragging or zooming there was no way back to
+- **Source:** KAI's decision, 20 Dec 2026: after dragging or zooming there was no way back to
   the opening view short of reloading
 - **Starting state:** a new shop with the tour skipped
 - **Writes data:** No

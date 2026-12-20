@@ -5,7 +5,7 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 ## What works (19 Dec 2026)
 
 - Sculta builds the whole factory in the browser at load: 30 models, 113 parts, about 10,900
-  triangles, 90 to 180 ms of engine time (23 models and 8,200 triangles before 21 Dec 2026).
+  triangles, 90 to 180 ms of engine time (23 models and 8,200 triangles before 20 Dec 2026).
 - Bench: 6 and 10 mm drills from the start; 16 mm drill, 24 mm hole saw, pocket, slot and
   isogrid (up and down) as unlocks; mirror left-right and top-bottom; undo; clear; keyboard
   aiming (arrow keys, Enter, Delete); a client drawing Sculta dimensions in four views.
@@ -22,7 +22,7 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - Speed (20 Dec 2026): the floor holds 60 fps on an M2 at full Retina size, 4 busy lines at 4x
   included; it ran at 20 before. Frames take about 11 ms (46 before).
 
-## Added on 21 Dec 2026
+## Added on 20 Dec 2026, in the session after the sound work
 
 - **Thin walls are measured exactly.** Sculta's wall analysis (`features().wall_thickness`)
   samples about 120 points and can miss a wall: it said 5.0 mm for a 2 mm wall between two
@@ -65,7 +65,7 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   (LUFS, from `e2e/listen`) and spectrum pictures. Treat every level as a first guess.
 - To listen: `npm run dev`, then http://localhost:4380/sounds.html plays each sound alone.
 - To change a level: `level` in a recipe, `loudness` in a machine design, `builtInLoudness` in
-  `music.ts`. Then run `e2e/listen` and read `report.md`. Measured on 21 Dec 2026 with the levels
+  `music.ts`. Then run `e2e/listen` and read `report.md`. Measured on 20 Dec 2026 with the levels
   as they are now (loudest 0.4 s, LUFS): payment -17.5 and level up -18.0, a bench cut -21.5
   (drill) and -20.2 (mill), one machine close up -26 to -27, a button tick -41.8; the music
   -26.0 over the whole piece; everything at once peaks at 0.79 of full scale.
@@ -109,7 +109,7 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - `src/game/orders.test.ts`: 49 orders across levels 1 to 7 and every metal can be met with a
   grid of 6 or 10 mm holes; each untouched blank meets its own minimum wall.
 - `src/models/station-models.test.ts`: every factory model builds in strict mode.
-- `e2e/game/plan.md`: 37 scenarios on 21 Dec 2026, passing on laptop and phone sizes;
+- `e2e/game/plan.md`: 38 scenarios on 20 Dec 2026, passing on laptop and phone sizes;
   section 5 (the tour) reviewed by Darren on 20 Dec 2026, the rest not yet.
 - `src/game/parts.test.ts`: the exact wall measurement (the three-hole case the sampled
   analysis misses, overlapping holes as one opening, a hole near and through the edge).
@@ -125,11 +125,11 @@ level 7 at 89, no late deliveries.
 
 ## Ideas not built
 
-All four ideas listed here before 21 Dec 2026 are built (see "Added on 21 Dec 2026").
+All four ideas listed here before 20 Dec 2026 are built (see "Added on 20 Dec 2026, in the session after the sound work").
 
 ## Known layout issue
 
-- None at 360 px now: the look run of 21 Dec 2026 shows the cash panel and the controls clear
+- None at 360 px now: the look run of 20 Dec 2026 shows the cash panel and the controls clear
   of each other with "$600". With six-digit cash they may still touch at 360 px (not checked).
 
 ## Gotchas
