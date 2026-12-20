@@ -1016,3 +1016,24 @@ shop keeps them.
 **Expected**
 
 - The panel closes
+
+### 8.2 Reaching a level says what it brings
+
+- **Source:** KAI's decision, 20 Dec 2026: the message for a new level listed the shop's new
+  upgrades but not the faster machines or the new kinds of part; now it lists what the
+  progress panel listed for that level
+- **Starting state:** a new shop with the tour skipped; the spec then raises the shop's
+  reputation to 3 through the game's test handle
+- **Writes data:** No
+- **Automated:** `progress.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. The shop's reputation reaches 3.
+
+**Expected**
+
+- A message says "Level 2" and "Now in the shop: Mill, Line 2, Drill Mk II. New orders: links"
+- The level, top left, shows "Level 2" ("2" beside the star on a phone)
+

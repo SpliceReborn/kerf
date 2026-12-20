@@ -19,3 +19,14 @@ test('The level opens what the next levels need and bring, and the last deliveri
   });
   await expect(panel).toBeHidden();
 });
+
+test('Reaching a level says what it brings', { tag: ['@plan-8.2'] }, async ({ page }) => {
+  await openShopWithoutTour(page);
+  await test.step('Step 1: the reputation reaches 3', async () => {
+    await page.evaluate(() => {
+      (window as unknown as { kerf: { state(): { reputation: number } } }).kerf.state().reputation = 3;
+    });
+  });
+  await expect(page.getByText('Now in the shop: Mill, Line 2, Drill Mk II. New orders: links')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level 2$/ })).toBeVisible();
+});

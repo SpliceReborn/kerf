@@ -2,7 +2,7 @@
 // labels pinned to each line, and messages when money lands.
 import { clients, shapesNewAtLevel, type Order } from '../game/orders.ts';
 import { materials } from '../game/parts.ts';
-import { levelThresholds, millLevel, nextTier, reputationForNextLevel, unlockedAtLevel, upgrades } from '../game/catalog.ts';
+import { levelThresholds, nextTier, reputationForNextLevel, unlockedAtLevel, upgrades } from '../game/catalog.ts';
 import { buy, level, lineForRepeat, makeAgain, offerFor, stockCostFor, type AwayReport, type BuyResult, type GameState, type Purchase } from '../game/state.ts';
 import type { FactoryView } from '../render/factory-view.ts';
 import { element, svg } from './dom.ts';
@@ -242,9 +242,11 @@ export class FloorInterface {
     this.announceDeliveries();
     this.noteForemanJobs(true);
     if (currentLevel > this.lastLevel) {
-      const unlocked = upgrades.filter((u) => u.level === currentLevel).map((u) => u.title);
-      if (currentLevel === millLevel) unlocked.unshift('Mill');
-      this.toast(`Level ${currentLevel}`, unlocked.length ? `Now in the shop: ${unlocked.join(', ')}` : 'Bigger orders are coming', 'level');
+      // The same list the progress panel showed for this level before it was reached.
+      const unlocked = unlockedAtLevel(currentLevel);
+      const parts = shapesNewAtLevel(currentLevel).map((shape) => `${shape}s`);
+      const brings = [unlocked.length ? `Now in the shop: ${unlocked.join(', ')}` : '', parts.length ? `New orders: ${parts.join(' and ')}` : ''].filter(Boolean);
+      this.toast(`Level ${currentLevel}`, brings.length ? brings.join('. ') : 'Bigger orders are coming', 'level');
       this.lastLevel = currentLevel;
     }
   }
