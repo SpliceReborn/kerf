@@ -142,3 +142,26 @@ test('An order open on the bench does not leave the board', { tag: ['@plan-2.8']
   await expect(page.getByRole('dialog', { name: 'Halden Aero' })).toBeHidden();
   await expect(page.getByLabel('Line 1: 0 of 8 packed')).toBeVisible();
 });
+
+test('The first time a line has a mill, the bench points at "Pocket"', { tag: ['@plan-2.9'] }, async ({ page }) => {
+  await page.getByRole('region', { name: 'Tour' }).getByRole('button', { name: 'Skip tour' }).click();
+  await page.evaluate(() => {
+    (window as unknown as { kerf: { state(): { lines: Array<{ hasMill: boolean }> } } }).kerf.state().lines[0]!.hasMill = true;
+  });
+  const tip = page.getByRole('complementary', { name: 'New tool' });
+  await test.step('Step 1: open the order', async () => {
+    await openFirstOrder(page);
+    await expect(tip.getByText('New tool: Pocket')).toBeVisible();
+    await expect(tip.getByText('Your line has a mill. Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and takes the mill longer.')).toBeVisible();
+  });
+  await test.step('Step 2: Got it', async () => {
+    await tip.getByRole('button', { name: 'Got it' }).click();
+    await expect(tip).toBeHidden();
+  });
+  await test.step('Step 3: close the bench and open the order again', async () => {
+    await page.getByRole('button', { name: 'Close the bench' }).click();
+    await openFirstOrder(page);
+  });
+  await expect(page.getByLabel('Weight', { exact: true })).toHaveText('71.1 g');
+  await expect(tip).toBeHidden();
+});

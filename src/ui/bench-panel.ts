@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BenchView } from '../render/bench-view.ts';
 import { edgesOfPart } from '../render/materials.ts';
-import type { BenchProgress } from './tour.ts';
+import { tourIsRunning, type BenchProgress } from './tour.ts';
 import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
@@ -45,6 +45,9 @@ const toolButtons: ToolButton[] = [
   { tool: { kind: 'triangle', flipped: true }, label: 'Isogrid down', key: 'y', icon: icons.triangleDown, locked: (s) => needsAMill(s) ?? (owns(s, 'triangle') ? null : 'Buy the isogrid cutter in the shop') },
   { tool: { kind: 'erase' }, label: 'Erase', key: 'e', icon: icons.erase, locked: () => null },
 ];
+
+/** In `state.coached` once the tip about the mill tools has been read or acted on. */
+const millTipSeen = 'tip-mill';
 
 /** The stations in the time chart, in line order. */
 const stationLabels = ['Saw', 'Drill', 'Mill', 'Check', 'Pack'];
@@ -172,6 +175,16 @@ export class BenchPanel {
     ui.hint = element('p', { class: 'bench-hint', 'aria-live': 'polite' });
     ui.wallLabel = element('div', { class: 'wall-label', hidden: true });
     ui.sculta = element('p', { class: 'sculta-time' });
+    // Shown once, the first time a line has a mill: nothing else says that pockets are dragged.
+    const gotIt = element('button', { type: 'button', class: 'tour-primary' }, 'Got it');
+    gotIt.addEventListener('click', () => this.finishMillTip());
+    ui.millTip = element(
+      'aside',
+      { class: 'mill-tip', 'aria-label': 'New tool', hidden: true },
+      element('b', {}, 'New tool: Pocket'),
+      element('p', {}, 'Your line has a mill. Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and takes the mill longer.'),
+      gotIt,
+    );
     const tools = element('div', { class: 'bench-tools', role: 'toolbar', 'aria-label': 'Tools' });
     for (const button of toolButtons) {
       const node = element('button', { type: 'button', class: 'tool', 'aria-label': button.label, 'aria-pressed': 'false', title: `${button.label} (${button.key.toUpperCase()})` });
@@ -191,7 +204,7 @@ export class BenchPanel {
     ui.clear = element('button', { type: 'button', class: 'tool', 'aria-label': 'Clear all cuts', title: 'Clear all cuts' });
     ui.clear.append(svg(icons.clear), element('span', { class: 'tool-name' }, 'Clear'));
     const editing = element('div', { class: 'bench-tools bench-tools-edit', role: 'toolbar', 'aria-label': 'Editing' }, ui.mirrorX, ui.mirrorY, ui.undo, ui.redo, ui.clear);
-    stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta);
+    stageArea.append(tools, editing, ui.hint, ui.wallLabel, ui.sculta, ui.millTip);
 
     ui.title = element('h2', { id: 'bench-title', class: 'title-client' });
     ui.monogram = element('span', { class: 'monogram', 'aria-hidden': 'true' });
@@ -367,6 +380,11 @@ export class BenchPanel {
     if (this.lastPointer) this.showGhostAt(this.lastPointer);
   }
 
+  private finishMillTip(): void {
+    if (!this.state.coached.includes(millTipSeen)) this.state.coached.push(millTipSeen);
+    this.elements.millTip!.hidden = true;
+  }
+
   private toggleMirror(axis: 'x' | 'y'): void {
     if (axis === 'x') this.mirrorX = !this.mirrorX;
     else this.mirrorY = !this.mirrorY;
@@ -384,6 +402,7 @@ export class BenchPanel {
     }
     this.elements.mirrorX!.setAttribute('aria-pressed', String(this.mirrorX));
     this.elements.mirrorY!.setAttribute('aria-pressed', String(this.mirrorY));
+    this.elements.millTip!.hidden = !(anyMill(this.state) && !this.state.coached.includes(millTipSeen) && !tourIsRunning(this.state));
     (this.elements.undo as HTMLButtonElement).disabled = this.history.length === 0;
     (this.elements.redo as HTMLButtonElement).disabled = this.undone.length === 0;
     (this.elements.clear as HTMLButtonElement).disabled = this.cuts.length === 0;
@@ -589,7 +608,11 @@ export class BenchPanel {
     const fresh = copies.filter((copy, i) => allowed[i] && !existing.has(cutKey(copy)));
     if (fresh.length === 0) return;
     if (cut.kind === 'hole') this.hooks.play('drill-cut', { rate: drillPitch(cut.diameter) });
-    else this.hooks.play('mill-cut');
+    else {
+      this.hooks.play('mill-cut');
+      // The player has found the mill tools: the tip has done its work.
+      this.finishMillTip();
+    }
     this.setCuts([...this.cuts, ...fresh]);
   }
 

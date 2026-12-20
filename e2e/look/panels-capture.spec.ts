@@ -39,3 +39,15 @@ test('captures the screen shown when Kerf cannot start', async ({ page }, testIn
   await expect(page.getByRole('heading', { name: 'Kerf could not start' })).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: `${folder}/${testInfo.project.name}-could-not-start.png` });
 });
+
+test('captures the tip for the mill tools', async ({ page }, testInfo) => {
+  await openShopWithoutTour(page);
+  await page.evaluate(() => {
+    (window as unknown as { kerf: { state(): { lines: Array<{ hasMill: boolean }> } } }).kerf.state().lines[0]!.hasMill = true;
+  });
+  await openFirstOrder(page);
+  await expect(page.getByText('New tool: Pocket')).toBeVisible();
+  // Fixed wait on purpose: the tip's quarter-second entrance.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${folder}/${testInfo.project.name}-mill-tip.png` });
+});

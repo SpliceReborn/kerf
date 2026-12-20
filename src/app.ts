@@ -146,7 +146,8 @@ export async function startApp(): Promise<void> {
   });
   sound.onChange = () => floor.settings.refresh();
   // Every button answers with a soft tick; the ones that do more add their own sound.
-  overlay.addEventListener('click', (event) => {
+  // On the whole page, not only the floor: the dialogs sit outside it.
+  document.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('button')) sound.play('button-press');
   });
   window.addEventListener('keydown', (event) => {
@@ -260,6 +261,8 @@ export async function startApp(): Promise<void> {
     floorSounds.forgetWhatItSaw();
     floor.refresh();
     floor.showAwayReport(report);
+    // One payment sound for all of it, in place of one for each delivery.
+    if (report.cashChange > 0) sound.play('payment');
     saveNow();
   });
   floor.refresh();

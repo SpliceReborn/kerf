@@ -271,6 +271,31 @@ The specs in this folder automate them.
 
 - The bench closes and the label over Line 1 shows "0/8": the order was still there to start
 
+### 2.9 The first time a line has a mill, the bench points at "Pocket"
+
+- **Source:** KAI's decision, 20 Dec 2026: the tour ends before the mill, and nothing said
+  that a pocket is dragged, not clicked. The tip shows once; it does not show while the tour
+  runs
+- **Starting state:** a new shop with the tour skipped and a mill on Line 1 (the spec adds
+  the mill through the game's test handle)
+- **Writes data:** No
+- **Automated:** `bench.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Click the Halden Aero order.
+   - Expected: beside the tools a note titled "New tool: Pocket" says "Your line has a mill.
+     Choose “Pocket” and drag across the part: a pocket takes off far more than a hole, and
+     takes the mill longer.", with the button "Got it"
+2. Click "Got it".
+   - Expected: the note is gone
+3. Close the bench and open the order again.
+
+**Expected**
+
+- The note does not come back
+
 ## 3. Production and payment
 
 - **Related to:** Making an order
