@@ -2,8 +2,8 @@
 
 ## Start here
 
-**As of** 20 Dec 2026, about 11:40: written during a session Darren left running while he was
-out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 19
+**As of** 20 Dec 2026, about 11:50: written during a session Darren left running while he was
+out (he asked for rounds of improvements without waiting for him). Checked: git (`main`, 21
 commits ahead of origin, nothing pushed), 54 unit tests, 93 browser runs and one skipped (48
 scenarios at laptop and phone sizes), 4 speed checks, the play-through bot at both sizes. The
 session may still be going: `git log` shows anything newer than this page.
@@ -35,6 +35,10 @@ session may still be going: `git log` shows anything newer than this page.
   expiring while open on the bench; the page waiting for ever when Sculta did not load; the
   whole shop washed out by haze on a phone with three lines; a slot mirrored onto itself
   across the centre line; two older look runs (`growth-capture`) that had been failing.
+- **Faults of my own, caught by the checks and fixed the same session:** the level-up message
+  lost its background for five commits (a shared class name, `8fa4a4d`); the first wall rule
+  dropped walls between cuts through the edge (`d0a51eb`) and along long pockets (`0f50328`);
+  the mill tip lay over the part and took its clicks (`7fc2148`, found by the bot).
 
 **Decided for you while you were out** (each can be undone by reverting its commit)
 - Wall figures on screen changed: the four holes of the first order show "4.0 mm" (was 5.0),
