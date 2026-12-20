@@ -1,6 +1,6 @@
 // Plan: e2e/game/plan.md, section 1
-import { test, expect } from '@playwright/test';
-import { drillFourHoles, openFirstOrder, openNewShop, waitForFactory } from './kerf.ts';
+import { test, expect, type Page } from '@playwright/test';
+import { drillFourHoles, openFirstOrder, openNewShop, openShopWithoutTour, waitForFactory } from './kerf.ts';
 
 test('A first visit builds the factory and offers one order to start with', { tag: ['@plan-1.1'] }, async ({ page }) => {
   await test.step('Step 1: open Kerf', async () => {
@@ -50,18 +50,7 @@ test('After ten minutes away the shop has finished the order and says so', { tag
   await expect(page.getByLabel('Cash')).toHaveText('$577');
   const away = page.getByRole('dialog', { name: 'While you were away' });
   await test.step('Step 1: come back ten minutes later', async () => {
-    // Runs before the game on the next load: the save Kerf writes as it closes is moved ten
-    // minutes into the past.
-    await page.addInitScript(() => {
-      const saved = localStorage.getItem('kerf-save');
-      if (!saved || sessionStorage.getItem('moved-back')) return;
-      const shop = JSON.parse(saved) as { savedAt: number };
-      shop.savedAt -= 10 * 60 * 1000;
-      localStorage.setItem('kerf-save', JSON.stringify(shop));
-      sessionStorage.setItem('moved-back', 'yes');
-    });
-    await page.reload();
-    await waitForFactory(page);
+    await comeBackLater(page, 10);
     await expect(away).toBeVisible();
     await expect(away.getByText('The shop kept working for 10 minutes.')).toBeVisible();
     for (const [label, value] of [['Orders delivered', '1'], ['Cash', '+$207'], ['Reputation', '+1']] as const) {
@@ -75,6 +64,62 @@ test('After ten minutes away the shop has finished the order and says so', { tag
   await expect(page.getByLabel('Cash')).toHaveText('$783');
   await expect(page.getByText('Idle: pick an order')).toBeVisible();
   await expect(page.getByText(/Halden Aero paid/)).toHaveCount(0);
+});
+
+/** Runs before the game on the next load: moves the save Kerf writes as it closes into the past. */
+async function comeBackLater(page: Page, minutes: number): Promise<void> {
+  await page.addInitScript((away) => {
+    const saved = localStorage.getItem('kerf-save');
+    if (!saved || sessionStorage.getItem('moved-back')) return;
+    const shop = JSON.parse(saved) as { savedAt: number };
+    shop.savedAt -= away * 60 * 1000;
+    localStorage.setItem('kerf-save', JSON.stringify(shop));
+    sessionStorage.setItem('moved-back', 'yes');
+  }, minutes);
+  await page.reload();
+  await waitForFactory(page);
+}
+
+test('After time away with nothing in production, one line says the board has changed', { tag: ['@plan-1.5'] }, async ({ page }) => {
+  await openShopWithoutTour(page);
+  await test.step('Step 1: come back ten minutes later', async () => {
+    await comeBackLater(page, 10);
+  });
+  await expect(page.getByText('New orders came in: the board has changed')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'While you were away' })).toHaveCount(0);
+  await expect(page.getByLabel('Cash')).toHaveText('$600');
+});
+
+test('A tab hidden for ten minutes is worked through when it shows again', { tag: ['@plan-1.6'] }, async ({ page }) => {
+  await openNewShop(page);
+  await openFirstOrder(page);
+  await drillFourHoles(page);
+  await page.getByRole('button', { name: 'Make 8 on Line 1' }).click();
+  await expect(page.getByLabel('Cash')).toHaveText('$577');
+  const away = page.getByRole('dialog', { name: 'While you were away' });
+  await test.step('Step 1: hide the tab and show it ten minutes later', async () => {
+    // A test browser cannot switch tabs for ten minutes: the page is told it is hidden, its
+    // clock is moved on, and it is told it shows again.
+    await page.evaluate(() => {
+      const tell = (state: 'hidden' | 'visible') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      tell('hidden');
+      const clock = Date.now.bind(Date);
+      Date.now = () => clock() + 10 * 60 * 1000;
+      tell('visible');
+    });
+    await expect(away).toBeVisible();
+    for (const [label, value] of [['Orders delivered', '1'], ['Cash', '+$207']] as const) {
+      await expect(away.locator('.away-row', { hasText: label }).locator('dd')).toHaveText(value);
+    }
+  });
+  await test.step('Step 2: carry on', async () => {
+    await away.getByRole('button', { name: 'Carry on' }).click();
+  });
+  await expect(page.getByLabel('Cash')).toHaveText('$783');
+  await expect(page.getByText('Idle: pick an order')).toBeVisible();
 });
 
 test('If the factory cannot be built, Kerf says why and offers to reload', { tag: ['@plan-1.4'] }, async ({ page }) => {

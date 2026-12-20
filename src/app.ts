@@ -33,15 +33,22 @@ function saveGame(state: GameState): void {
   }
 }
 
+interface TimeAway {
+  report: AwayReport;
+  /** The orders on the board are not the ones the player left. */
+  boardChanged: boolean;
+}
+
 /**
  * Runs the shop for the time since `leftAt` (clock milliseconds), when that was long enough to
- * matter. Returns what it did, or null when nothing was delivered: then there is nothing to say.
+ * matter. Returns what it did, or null when the player was hardly gone.
  */
-function workedWhileAway(state: GameState, leftAt: number | undefined, heldOrderId: string | null = null): AwayReport | null {
+function workedWhileAway(state: GameState, leftAt: number | undefined, heldOrderId: string | null = null): TimeAway | null {
   const awaySeconds = leftAt === undefined ? 0 : (Date.now() - leftAt) / 1000;
   if (awaySeconds < shortestAwaySeconds) return null;
+  const boardBefore = state.board.map((order) => order.id).join();
   const report = advanceWhileAway(state, awaySeconds, heldOrderId);
-  return report.orders > 0 ? report : null;
+  return { report, boardChanged: state.board.map((order) => order.id).join() !== boardBefore };
 }
 
 function intro(): { root: HTMLElement; progress(done: number, total: number): void; finish(text: string): void } {
@@ -92,7 +99,7 @@ export async function startApp(): Promise<void> {
   const factory = new FactoryView(stage, library);
   let state = loadGame();
   // Before the floor is built, so it starts from the shop as it is now and announces nothing old.
-  const awayReport = workedWhileAway(state, state.savedAt);
+  const away = workedWhileAway(state, state.savedAt);
   factory.frameOwned(state.lines.length, true);
   // While the intro still covers the floor, so the first truck or mill does not stall a frame.
   await stage.prepareShaders();
@@ -253,21 +260,26 @@ export async function startApp(): Promise<void> {
       hiddenAt = Date.now();
       return;
     }
-    const report = speed === 0 ? null : workedWhileAway(state, hiddenAt, bench.openOrderId());
+    const timeAway = speed === 0 ? null : workedWhileAway(state, hiddenAt, bench.openOrderId());
     hiddenAt = undefined;
-    if (!report) return;
-    // The dialog says it all: no burst of old messages and payment sounds.
+    if (!timeAway) return;
+    // One report says it all: no burst of old messages and payment sounds.
     floor.setState(state);
     floorSounds.forgetWhatItSaw();
     floor.refresh();
-    floor.showAwayReport(report);
+    sayWhatHappenedAway(timeAway);
     // One payment sound for all of it, in place of one for each delivery.
-    if (report.cashChange > 0) sound.play('payment');
+    if (timeAway.report.cashChange > 0) sound.play('payment');
     saveNow();
   });
+  /** A dialog when orders were delivered; one line when only the board turned over. */
+  const sayWhatHappenedAway = (timeAway: TimeAway) => {
+    if (timeAway.report.orders > 0) floor.showAwayReport(timeAway.report);
+    else if (timeAway.boardChanged) floor.toast('While you were away', 'New orders came in: the board has changed', 'info');
+  };
   floor.refresh();
   tour.update();
-  if (awayReport) floor.showAwayReport(awayReport);
+  if (away) sayWhatHappenedAway(away);
   // For the specs: lets a test read the game without reaching into modules.
   (window as unknown as { kerf: unknown }).kerf = {
     state: () => state,

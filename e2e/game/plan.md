@@ -1,10 +1,10 @@
 # Kerf: test plan
 
 The machine-shop game at kerf.darrenseet.com (local for now): opening, the design bench,
-production and payment, the shop, the guided tour, and sound and settings. Darren delegated the
-design on 19 Dec 2026, so these scenarios record KAI's design decisions. Darren reviewed
-section 5 on 20 Dec 2026 (5.7 changed and 5.8 was added after that); sections 1 to 4 and 6 are
-not reviewed yet.
+production and payment, the shop, the guided tour, sound and settings, keys and the view, and
+progress. Darren delegated the design on 19 Dec 2026, so these scenarios record KAI's design
+decisions. Darren reviewed section 5 on 20 Dec 2026 (5.7 changed, and 5.8 and 5.9 were added
+after that); sections 1 to 4 and 6 to 8 are not reviewed yet.
 Wall figures changed on 20 Dec 2026 (2.1, 2.3, 5.8): the thinnest wall is now the smaller of
 Sculta's sampled wall analysis and Sculta's exact distance between openings, because the
 sampled analysis alone showed "5.0 mm" for a 2 mm wall.
@@ -85,6 +85,47 @@ The specs in this folder automate them.
 
 - The dialog closes, "Cash" shows "$783", and the label over Line 1 says "Idle: pick an order"
 - No message about the payment drops in: the dialog has already said it
+
+### 1.5 After time away with nothing in production, one line says the board has changed
+
+- **Source:** KAI's decision, 20 Dec 2026: with no delivery there is nothing for the dialog
+  of 1.3 to report, yet the orders on the board are not the ones the player left
+- **Starting state:** a new shop with the tour skipped and no order started
+- **Writes data:** No
+- **Automated:** `opening.spec.ts` (the spec moves the saved time back ten minutes, then
+  reloads)
+- **Reviewed:** no
+
+**Steps**
+
+1. Close Kerf, and open it again ten minutes later.
+
+**Expected**
+
+- A message says "While you were away" and "New orders came in: the board has changed"
+- There is no "While you were away" dialog, and "Cash" still shows "$600"
+
+### 1.6 A tab hidden for ten minutes is worked through when it shows again
+
+- **Source:** KAI's decision, 20 Dec 2026: a hidden tab draws nothing, so the shop stood
+  still while the player was in another tab. Now it works through that time as in 1.3, unless
+  the shop was paused
+- **Starting state:** a new shop, Line 1 making the Halden Aero order (as in 3.1, steps 1-3)
+- **Writes data:** No
+- **Automated:** `opening.spec.ts` (the spec tells the page it is hidden, moves the clock on
+  ten minutes, then tells it it is shown again)
+- **Reviewed:** no
+
+**Steps**
+
+1. Switch to another tab, and come back ten minutes later.
+   - Expected: the dialog "While you were away" lists "Orders delivered" "1" and "Cash"
+     "+$207"
+2. Click "Carry on".
+
+**Expected**
+
+- "Cash" shows "$783" and the label over Line 1 says "Idle: pick an order"
 
 ### 1.4 If the factory cannot be built, Kerf says why and offers to reload
 
