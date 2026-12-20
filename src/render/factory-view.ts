@@ -9,6 +9,8 @@ import { currentBeltSpeed, owns, type GameState } from '../game/state.ts';
 
 export const maximumLines = 4;
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 interface Reveal {
   object: THREE.Object3D;
   delay: number;
@@ -112,7 +114,8 @@ export class FactoryView {
 
   private playReveal(seconds: number): void {
     if (this.reveals.length === 0) return;
-    this.revealClock += seconds;
+    // With "reduce motion" on, everything stands in place at once: no drop.
+    this.revealClock += reducedMotion.matches ? 60 : seconds;
     let pending = false;
     for (const reveal of this.reveals) {
       const t = (this.revealClock - reveal.delay) / 0.45;

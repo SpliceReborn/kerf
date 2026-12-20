@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSculta } from 'sculta-3d';
 import { generateOrder, seededRandom, type Order, type ShapeName } from './orders.ts';
-import { finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Cut } from './parts.ts';
+import { cutKey, finishedPartScript, problemsWith, productionStagePart, productionStageScripts, wallCheck, type Cut } from './parts.ts';
 import { measurePart } from '../sculta/measure.ts';
 import { bounds } from './shapes.ts';
 
 function ordersOfEveryShape(): Order[] {
   const found = new Map<ShapeName, Order>();
-  for (let seed = 1; found.size < 5 && seed < 500; seed++) {
+  for (let seed = 1; found.size < 7 && seed < 500; seed++) {
     const order = generateOrder(seed * 31, { level: 6, materials: ['aluminium', 'steel', 'brass', 'titanium'], now: 0, payBonus: 0 });
     if (!found.has(order.shape)) found.set(order.shape, order);
   }
@@ -37,7 +37,10 @@ function randomDesign(order: Order, random: () => number): Cut[] {
     if (random() < 0.2) candidates.push(cut); // the same spot clicked twice
     if (random() < 0.2 && cut.kind === 'hole') candidates.push({ ...cut, x: cut.x + 1 }); // a millimetre off
     for (const candidate of candidates) {
-      if (problemsWith(order.blank, [candidate], order.minimumWall).length === 0) cuts.push(candidate);
+      // As on the bench: a cut on top of an identical one is not placed a second time. (Two
+      // identical milled cuts are a design Sculta's strict booleans refuse.)
+      const placed = cuts.some((existing) => cutKey(existing) === cutKey(candidate));
+      if (!placed && problemsWith(order.blank, [candidate], order.minimumWall).length === 0) cuts.push(candidate);
     }
   }
   return cuts;

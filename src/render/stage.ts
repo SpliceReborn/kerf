@@ -37,6 +37,8 @@ function makePaperTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
 
 /** Device pixels drawn per frame at most: a full-screen window on a 15-inch Retina laptop. */
 const pixelBudget = 1440 * 900 * 4;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 /** Where the distance haze starts and ends when the camera is close, in centimetres. */
 const fogStart = 2600;
 const fogEnd = 5200;
@@ -235,7 +237,9 @@ export function createStage(container: HTMLElement): Stage {
     const direction = new THREE.Vector3(0.62, 0.86, 0.95).normalize();
     const fit = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect * 0.9);
     const position = center.clone().addScaledVector(direction, fit);
-    if (instant) {
+    // With "reduce motion" on, the camera is put in place: a glide across the floor is the kind
+    // of movement that setting asks to be spared.
+    if (instant || reducedMotion.matches) {
       camera.position.copy(position);
       controls.target.copy(center);
       framing = null;

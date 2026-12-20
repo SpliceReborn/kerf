@@ -7,7 +7,7 @@ import type { BenchProgress } from './tour.ts';
 import { parseGlb } from '../render/load-glb.ts';
 import { jobKey, type PartGeometryStore } from '../render/part-geometry.ts';
 import { runSculta } from '../sculta/client.ts';
-import { blankScript, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
+import { blankScript, cutKey, cutOutline, finishedPartScript, materials, needsMill, problemsWith, stationTimes, thinnestGap, wallCheck, type Cut } from '../game/parts.ts';
 import { clients, earningsPerPart, scrapValuePerPart, stockCostPerPart, type Order } from '../game/orders.ts';
 import { bounds, containsPoint, type Point } from '../game/shapes.ts';
 import { anyMill, canRun, currentBeltSpeed, owns, secondsPerPart, startJob, stockCostFor, tieredTimes, type GameState, type Line } from '../game/state.ts';
@@ -51,7 +51,6 @@ const stationLabels = ['Saw', 'Drill', 'Mill', 'Check', 'Pack'];
 
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 const snap = (value: number, step = 1) => Math.round(value / step) * step;
-const cutKey = (cut: Cut) => JSON.stringify(cut, (_, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
 
 interface Measured {
   weight: number;

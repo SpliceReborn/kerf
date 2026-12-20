@@ -78,6 +78,17 @@ export function cutOutline(cut: Cut): Polygon {
   }
 }
 
+/**
+ * The same text for two cuts that remove the same metal, to a tenth of a millimetre. A slot
+ * drawn from either end is one slot: mirroring a slot that crosses the centre line gives its
+ * own shape back with the ends swapped, and two identical cuts are refused by Sculta.
+ */
+export function cutKey(cut: Cut): string {
+  const swapped = cut.kind === 'slot' && (cut.x1 > cut.x2 || (cut.x1 === cut.x2 && cut.y1 > cut.y2));
+  const ordered = swapped ? { ...cut, x1: cut.x2, y1: cut.y2, x2: cut.x1, y2: cut.y1 } : cut;
+  return JSON.stringify(ordered, (_, value) => (typeof value === 'number' ? Math.round(value * 10) / 10 : value));
+}
+
 export function stationFor(cut: Cut): 'drill' | 'mill' {
   return cut.kind === 'hole' ? 'drill' : 'mill';
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cutOutline, finishedPartScript, machiningOrder, materials, problemsWith, productionStagePart, productionStageScripts, stationTimes, thinnestGap, wallCheck, type Cut } from './parts.ts';
+import { cutKey, cutOutline, finishedPartScript, machiningOrder, materials, problemsWith, productionStagePart, productionStageScripts, stationTimes, thinnestGap, wallCheck, type Cut } from './parts.ts';
 import { containsPoint, gapBetween, overlaps } from './shapes.ts';
 import { blankWeight } from './orders.ts';
 import { firstOrder } from './state.ts';
@@ -153,4 +153,12 @@ test('the thinnest gap is the same as when every pair of cuts is measured', () =
     });
     assert.equal(thinnestGap(order.blank, cuts)?.distance ?? null, expected, `design ${design}`);
   }
+});
+
+test('a slot drawn from either end is the same cut, so its mirror image is not placed twice', () => {
+  const slot: Cut = { kind: 'slot', x1: -12, y1: 4, x2: 12, y2: 4, width: 8 };
+  const mirrored: Cut = { kind: 'slot', x1: 12, y1: 4, x2: -12, y2: 4, width: 8 };
+  assert.equal(cutKey(slot), cutKey(mirrored));
+  assert.notEqual(cutKey(slot), cutKey({ ...slot, y1: 6, y2: 6 }));
+  assert.equal(cutKey({ kind: 'hole', x: 3, y: 4, diameter: 10 }), cutKey({ kind: 'hole', x: 3.04, y: 4, diameter: 10 }));
 });

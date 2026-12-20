@@ -875,6 +875,26 @@ shop keeps them.
 
 - The music and the machines are heard again
 
+### 6.11 "Settings" lists the keys
+
+- **Source:** KAI's decision, 20 Dec 2026: the keys were only in the README and in tooltips
+- **Starting state:** a new shop, on a laptop (a phone has no keys: the list is not shown there)
+- **Writes data:** No
+- **Automated:** `sound.spec.ts` (laptop size only)
+- **Reviewed:** no
+
+**Steps**
+
+1. Click "Settings".
+   - Expected: "Keys" shows as a closed heading
+2. Click "Keys".
+
+**Expected**
+
+- The list opens: "Space" "Pause, and start again", "M" "All sound off, and on", "Esc" "Close
+  the bench, the shop or a panel", and the bench keys ("1 2 3 4", "P S T Y", "E", "X V",
+  "Ctrl+Z", "Arrows")
+
 ## 7. Keys and the view
 
 - **Related to:** Running the shop
@@ -923,6 +943,27 @@ shop keeps them.
 
 - The label over Line 1 glides back to where it was, and the button is gone
 
+
+### 7.3 With "reduce motion" on, the camera does not fly in when a line starts
+
+- **Source:** KAI's decision, 20 Dec 2026: the system setting "reduce motion" already stilled
+  the page's own animations, but the camera still flew to the drill and back, and the
+  machines still dropped in at the opening. Now the camera is put in place and the machines
+  stand at once
+- **Starting state:** a browser with "reduce motion" on, a new shop with the tour skipped
+- **Writes data:** No
+- **Automated:** `keys.spec.ts`
+- **Reviewed:** no
+
+**Steps**
+
+1. Start the Halden Aero order with four 10 mm holes (as in 3.1, steps 1-3).
+2. Wait two seconds.
+
+**Expected**
+
+- The label over Line 1 ("0/8", then counting) is where "Idle: pick an order" was: the
+  camera has not moved
 
 ## 8. Progress
 

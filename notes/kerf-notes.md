@@ -68,6 +68,15 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
   an `aria-hidden` copy rolls. Screen readers hear one figure per change, and specs read the
   exact one. No roll under "reduce motion".
 - **Space** also pauses when the focus is on a speed button (the usual case after a click).
+- **Two more parts.** Levers (a large end with a bore, a small end with a pin hole) from
+  level 4, tees from level 5 (`lever`, `tee` in `src/game/orders.ts`). The 140-order proof and
+  the random-design test cover them.
+- **A slot is one cut whichever end it was drawn from** (`cutKey` in `parts.ts`): with
+  mirroring on, a slot across the centre line used to be placed twice, and Sculta refuses two
+  identical cuts ("Sculta could not cut that there").
+- **Reduce motion.** With the system setting on, the camera is put in place (no glide, no
+  fly-in when a line starts) and the machines stand at once at the opening.
+- **Keys** are listed in "Settings" (laptop only).
 - **Haze follows the camera.** The fixed haze washed the shop out on a phone with three
   lines (the camera stands 5,000 cm away there). `stage.ts` now starts it at 2.1 times the
   viewing distance.
@@ -128,7 +137,7 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 - `src/game/orders.test.ts`: 49 orders across levels 1 to 7 and every metal can be met with a
   grid of 6 or 10 mm holes; each untouched blank meets its own minimum wall.
 - `src/models/station-models.test.ts`: every factory model builds in strict mode.
-- `e2e/game/plan.md`: 41 scenarios on 20 Dec 2026, passing on laptop and phone sizes;
+- `e2e/game/plan.md`: 43 scenarios on 20 Dec 2026, passing on laptop and phone sizes;
   section 5 (the tour) reviewed by Darren on 20 Dec 2026, the rest not yet.
 - `src/game/parts.test.ts`: the exact wall measurement (the three-hole case the sampled
   analysis misses, overlapping holes as one opening, a hole near and through the edge).
@@ -147,9 +156,16 @@ Facts worth keeping between sessions. How to run and play: `README.md`.
 
 ## Pacing
 
-A simple bot in Node (takes the first order, drills a hole grid, buys lines and metals when it
-can), in game minutes at normal speed: level 2 at 5, Line 2 at about 15, level 5 at 40,
-level 7 at 89, no late deliveries.
+`src/game/pacing.test.ts` plays a plain bot for 150 game minutes at normal speed (it takes the
+first order, drills the whole hole grid, makes repeat orders again, and buys lines, metals,
+the sales desk and the foreman when it can; it never buys a mill or a faster machine).
+Measured on 20 Dec 2026, with levers and tees in the orders: level 2 at 5 minutes, Line 2 at
+16, level 5 at 43, the foreman at 86, level 7 at 76; 61 orders delivered, 2 of them late.
+With 30 seconds on the bench for each new order, level 7 comes at 89. Before levers and tees
+the same bot reached level 7 at 123: which orders come up moves the late levels a lot, so
+read these as a range, not a promise. The test fails if level 2 takes over 10 minutes,
+level 7 comes before 30 or after 150, or more than a tenth of the orders are late.
+The figure of 89 minutes to level 7 noted on 19 Dec 2026 came from a bot that was not kept.
 
 ## Ideas not built
 

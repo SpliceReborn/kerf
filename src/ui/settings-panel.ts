@@ -64,12 +64,33 @@ export class SettingsPanel {
     );
     document.body.append(this.confirmNewShop);
 
+    const key = (keys: string, does: string) => element('div', { class: 'key-row' }, element('dt', {}, keys), element('dd', {}, does));
+    // Closed until asked for: most players never need it, and it would double the panel's height.
+    const keys = element(
+      'details',
+      { class: 'settings-keys' },
+      element('summary', {}, 'Keys'),
+      element(
+        'dl',
+        {},
+        key('Space', 'Pause, and start again'),
+        key('M', 'All sound off, and on'),
+        key('Esc', 'Close the bench, the shop or a panel'),
+        key('1 2 3 4', 'On the bench: the drills'),
+        key('P S T Y', 'Pocket, slot, isogrid up and down'),
+        key('E', 'Erase'),
+        key('X V', 'Mirror left to right, top to bottom'),
+        key('Ctrl+Z', 'Undo; with Shift, redo'),
+        key('Arrows', 'Aim on the part (Shift: 5 mm); Enter cuts'),
+      ),
+    );
     this.root.append(
       element('header', {}, element('h2', { id: 'settings-title' }, 'Settings'), closeButton),
       this.switches.sound,
       element('div', { class: 'settings-group' }, this.switches.effects, this.switches.music, element('div', { class: 'settings-volume' }, element('label', { for: 'settings-volume' }, 'Volume'), this.volume, this.volumeValue)),
       this.playing,
       element('p', { class: 'settings-note' }, 'Press M to turn all sound off or on'),
+      keys,
       element('div', { class: 'settings-actions' }, showTour, restart),
     );
     this.root.addEventListener('keydown', (event) => {

@@ -1,10 +1,10 @@
 // Orders: a client wants a quantity of one part, made from their blank, under a weight limit,
 // with no wall thinner than a minimum. Every order is generated, so no two parts are the same.
-import { area, circle, roundedRectangle, slot, type Polygon } from './shapes.ts';
+import { arc, area, circle, roundedRectangle, slot, type Polygon } from './shapes.ts';
 import { materials, type Blank, type BoltHole, type Cut, type MaterialName } from './parts.ts';
 import { gridRemoval } from './auto-program.ts';
 
-export type ShapeName = 'plate' | 'flange' | 'link' | 'bracket' | 'gusset';
+export type ShapeName = 'plate' | 'flange' | 'link' | 'bracket' | 'gusset' | 'lever' | 'tee';
 
 export interface Client {
   name: string;
@@ -166,6 +166,57 @@ function gusset(random: () => number): ShapeDraft {
   };
 }
 
+/** A lever: a large end with a bore and a small end with a pin hole, joined by straight sides. */
+function lever(random: () => number): ShapeDraft {
+  const large = between(random, 17, 22, 1);
+  const small = between(random, 10, 13, 1);
+  const length = between(random, 64, 92);
+  const left = { x: -length / 2, y: 0 };
+  const right = { x: length / 2, y: 0 };
+  // The straight sides touch both circles: they lean by the angle whose sine is the difference
+  // of the radii over the distance between the centres.
+  const lean = Math.asin((large - small) / length);
+  const outline: Polygon = [
+    ...arc(left, large, Math.PI / 2 - lean, (Math.PI * 3) / 2 + lean, 20),
+    ...arc(right, small, -Math.PI / 2 + lean, Math.PI / 2 - lean, 12),
+  ].map((point) => ({ x: round(point.x), y: round(point.y) }));
+  return {
+    outline,
+    boltHoles: [
+      { x: left.x, y: 0, diameter: pick(random, [12, 14, 16]) },
+      { x: right.x, y: 0, diameter: pick(random, [6, 8]) },
+    ],
+  };
+}
+
+/** A tee: a bar across the top and a stem down from its middle, with a bolt hole at each end. */
+function tee(random: () => number): ShapeDraft {
+  const width = between(random, 84, 110);
+  const bar = between(random, 26, 34);
+  const stem = between(random, 26, 34);
+  const drop = between(random, 40, 58);
+  const top = (bar + drop) / 2;
+  const under = top - bar;
+  const outline: Polygon = [
+    { x: -stem / 2, y: -top },
+    { x: stem / 2, y: -top },
+    { x: stem / 2, y: under },
+    { x: width / 2, y: under },
+    { x: width / 2, y: top },
+    { x: -width / 2, y: top },
+    { x: -width / 2, y: under },
+    { x: -stem / 2, y: under },
+  ];
+  return {
+    outline,
+    boltHoles: [
+      { x: -width / 2 + 10, y: top - bar / 2, diameter: 6 },
+      { x: width / 2 - 10, y: top - bar / 2, diameter: 6 },
+      { x: 0, y: -top + 10, diameter: 6 },
+    ],
+  };
+}
+
 const round = (value: number) => Math.round(value * 100) / 100;
 
 const shapesByLevel: Array<{ shape: ShapeName; level: number; make: (random: () => number) => ShapeDraft }> = [
@@ -174,6 +225,8 @@ const shapesByLevel: Array<{ shape: ShapeName; level: number; make: (random: () 
   { shape: 'link', level: 2, make: link },
   { shape: 'bracket', level: 3, make: bracket },
   { shape: 'gusset', level: 3, make: gusset },
+  { shape: 'lever', level: 4, make: lever },
+  { shape: 'tee', level: 5, make: tee },
 ];
 
 /** The kinds of part that first appear in orders at this level. */

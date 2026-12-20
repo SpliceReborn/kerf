@@ -1,6 +1,6 @@
 // Plan: e2e/game/plan.md, section 7
 import { test, expect } from '@playwright/test';
-import { openShopWithoutTour } from './kerf.ts';
+import { drillFourHoles, openFirstOrder, openShopWithoutTour, waitForFactory } from './kerf.ts';
 
 test.beforeEach(async ({ page }) => {
   await openShopWithoutTour(page);
@@ -51,4 +51,30 @@ test('"Reset view" appears once the camera is moved, and puts the shop back in v
   });
   await expect(resetView).toBeHidden();
   await expect.poll(async () => Math.abs((await label.boundingBox())!.x - before.x), { timeout: 10_000 }).toBeLessThan(3);
+});
+
+test('With "reduce motion" on, the camera does not fly in when a line starts', { tag: ['@plan-7.3'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The shop opened before the setting was applied: open it again with the setting on.
+  await page.reload();
+  await waitForFactory(page);
+  const idle = page.getByText('Idle: pick an order');
+  await expect(idle).toBeVisible();
+  const before = (await idle.boundingBox())!;
+  await test.step('Step 1: start the first order', async () => {
+    await openFirstOrder(page);
+    await drillFourHoles(page);
+    await page.getByRole('button', { name: 'Make 8 on Line 1' }).click();
+  });
+  await test.step('Step 2: wait two seconds', async () => {
+    // A fixed wait on purpose: without the setting the camera has flown to the drill by now.
+    await page.waitForTimeout(2000);
+  });
+  const label = page.getByLabel(/^Line 1: \d of 8 packed$/);
+  await expect(label).toBeVisible();
+  const after = (await label.boundingBox())!;
+  // The same anchor on the floor. The busy label is a different shape, so its foot is compared,
+  // with room for its padding: when the camera flies in, the label moves hundreds of pixels.
+  expect(Math.abs(after.x + after.width / 2 - (before.x + before.width / 2))).toBeLessThan(12);
+  expect(Math.abs(after.y + after.height - (before.y + before.height))).toBeLessThan(12);
 });

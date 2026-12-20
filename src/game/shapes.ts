@@ -11,7 +11,8 @@ export type Polygon = Point[];
 
 const arcSegmentsPerQuarter = 6;
 
-function arc(center: Point, radius: number, fromAngle: number, toAngle: number, segments: number): Point[] {
+/** Points along a circular arc, both ends included, counter-clockwise when `toAngle` is the larger. */
+export function arc(center: Point, radius: number, fromAngle: number, toAngle: number, segments: number): Point[] {
   const points: Point[] = [];
   for (let i = 0; i <= segments; i++) {
     const angle = fromAngle + ((toAngle - fromAngle) * i) / segments;

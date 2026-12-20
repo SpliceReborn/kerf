@@ -297,3 +297,21 @@ test('Music files in the music folder play in place of the built-in music', { ta
   await expect.poll(async () => (await soundStatus(page)).music).toBe('Shift change');
   await expect.poll(musicHeard(page)).toBeGreaterThan(audible);
 });
+
+test('"Settings" lists the keys', { tag: ['@plan-6.11'] }, async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a phone has no keys: the list is not shown there');
+  await openNewShop(page);
+  const keys = panel(page).locator('details');
+  await test.step('Step 1: open Settings', async () => {
+    await settingsButton(page).click();
+    await expect(keys.getByText('Keys', { exact: true })).toBeVisible();
+    await expect(keys.getByText('Pause, and start again')).toBeHidden();
+  });
+  await test.step('Step 2: open Keys', async () => {
+    await keys.getByText('Keys', { exact: true }).click();
+  });
+  for (const [key, does] of [['Space', 'Pause, and start again'], ['M', 'All sound off, and on'], ['Esc', 'Close the bench, the shop or a panel']] as const) {
+    await expect(keys.locator('.key-row', { hasText: does }).locator('dt')).toHaveText(key);
+  }
+  for (const key of ['1 2 3 4', 'P S T Y', 'E', 'X V', 'Ctrl+Z', 'Arrows']) await expect(keys.getByText(key, { exact: true })).toBeVisible();
+});

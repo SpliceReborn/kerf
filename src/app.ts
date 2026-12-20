@@ -177,12 +177,15 @@ export async function startApp(): Promise<void> {
       floor.toast(`Line ${lineIndex + 1} is cutting`, 'Watch the parts take shape', 'info');
       // Swoop in on the drill so the first part is seen being cut, then back to the overview,
       // unless the player has taken the camera meanwhile.
-      const view = factory.lines[lineIndex]!;
-      stage.frame(view.anchor(1, 36).add(new THREE.Vector3(40, 0, 0)), 115);
-      const swoopedAt = performance.now();
-      setTimeout(() => {
-        if (lastCameraTouch < swoopedAt) factory.frameOwned(state.lines.length);
-      }, 9000);
+      // Not with "reduce motion" on: the camera would jump in and back, twice in nine seconds.
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const view = factory.lines[lineIndex]!;
+        stage.frame(view.anchor(1, 36).add(new THREE.Vector3(40, 0, 0)), 115);
+        const swoopedAt = performance.now();
+        setTimeout(() => {
+          if (lastCameraTouch < swoopedAt) factory.frameOwned(state.lines.length);
+        }, 9000);
+      }
       saveGame(state);
     },
     closed: () => {
